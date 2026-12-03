@@ -101,7 +101,8 @@ class _AdminProfitTabState extends State<AdminProfitTab> {
                       ),
                       onPressed: reports.isEmpty
                           ? null
-                          : () => PdfReportService.exportOverallReport(
+                          : () => PdfReportService.openPdfPreview(
+                                context: context,
                                 reports: reports,
                                 monthLabel: _monthLabel,
                               ),
@@ -230,10 +231,12 @@ class _AdminProfitTabState extends State<AdminProfitTab> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: ElevatedButton.icon(
-                            onPressed: () =>
-                                PdfReportService.exportSingleHostelReport(
-                              report: r,
+                            onPressed: () => PdfReportService.openPdfPreview(
+                              context: context,
+                              reports: [r],
                               monthLabel: _monthLabel,
+                              title:
+                                  '${r.hostel.name} - Monthly Profit Report',
                             ),
                             icon: const Icon(Icons.picture_as_pdf, size: 18),
                             label: const Text('Export PDF'),

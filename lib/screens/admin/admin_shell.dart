@@ -37,7 +37,9 @@ class _AdminShellState extends State<AdminShell> {
         .length;
 
     final pages = [
-      const _AdminOverviewTab(),
+      _AdminOverviewTab(
+        onNavigateTab: (idx) => setState(() => _tabIndex = idx),
+      ),
       const _AdminHostelsMembersTab(),
       const _AdminPaymentsTab(),
       const AdminProfitTab(),
@@ -200,7 +202,8 @@ class _NetworkStatusChip extends StatelessWidget {
 }
 
 class _AdminOverviewTab extends StatelessWidget {
-  const _AdminOverviewTab();
+  final ValueChanged<int> onNavigateTab;
+  const _AdminOverviewTab({required this.onNavigateTab});
 
   @override
   Widget build(BuildContext context) {
@@ -244,17 +247,21 @@ class _AdminOverviewTab extends StatelessWidget {
           mainAxisSpacing: 12,
           childAspectRatio: 1.5,
           children: [
-            _kpiCard('Hostels', '${state.hostels.length}',
-                Icons.apartment_rounded, AppTheme.primary),
+            _kpiCard('Hostels / PGs', '${state.hostels.length}',
+                Icons.apartment_rounded, AppTheme.primary,
+                onTap: () => onNavigateTab(1)),
             _kpiCard('Collected Rent', '₹${totalCollected.toStringAsFixed(0)}',
-                Icons.check_circle_outline, AppTheme.success),
+                Icons.check_circle_outline, AppTheme.success,
+                onTap: () => onNavigateTab(2)),
             _kpiCard(
                 'Pending ($pendingMembersCount)',
                 '₹${totalPendingAmount.toStringAsFixed(0)}',
                 Icons.pending_actions,
-                AppTheme.warning),
+                AppTheme.warning,
+                onTap: () => onNavigateTab(2)),
             _kpiCard('2+ Months Due', '$multiMonthDefaulters Boys',
-                Icons.warning_amber_rounded, AppTheme.danger),
+                Icons.warning_amber_rounded, AppTheme.danger,
+                onTap: () => onNavigateTab(2)),
           ],
         ),
         const SizedBox(height: 20),
@@ -539,34 +546,58 @@ class _AdminOverviewTab extends StatelessWidget {
     );
   }
 
-  Widget _kpiCard(String title, String value, IconData icon, Color color) {
+  Widget _kpiCard(String title, String value, IconData icon, Color color,
+      {VoidCallback? onTap}) {
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Icon(icon, color: color, size: 22),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: color,
+      elevation: 2,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: color.withValues(alpha: 0.25)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(icon, color: color, size: 20),
                   ),
-                ),
-                Text(
-                  title,
-                  style: const TextStyle(
-                      fontSize: 12, color: AppTheme.textSecondary),
-                ),
-              ],
-            ),
-          ],
+                  Icon(Icons.arrow_forward_ios,
+                      size: 12, color: color.withValues(alpha: 0.7)),
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    value,
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: color,
+                    ),
+                  ),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                        fontSize: 12, color: AppTheme.textSecondary),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

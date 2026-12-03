@@ -1,29 +1,19 @@
+import 'dart:typed_data';
+import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import '../core/theme/app_theme.dart';
 import 'app_state.dart';
 
 class PdfReportService {
   static String _currency(double v) => 'Rs. ${v.toStringAsFixed(0)}';
 
-  /// Exports a single PG / Hostel Monthly Profit & Expense PDF report.
-  static Future<void> exportSingleHostelReport({
-    required HostelMonthlyProfit report,
-    required String monthLabel,
-  }) async {
-    await exportOverallReport(
-      reports: [report],
-      monthLabel: monthLabel,
-      title: '${report.hostel.name} - Monthly Profit Report',
-    );
-  }
-
-  /// Exports an Overall Monthly Profit & Expense PDF across all PGs.
-  static Future<void> exportOverallReport({
+  static Future<Uint8List> _buildReportBytes({
     required List<HostelMonthlyProfit> reports,
     required String monthLabel,
-    String title = 'Nakshatra PG - Overall Monthly Profit Report',
+    required String title,
   }) async {
     final doc = pw.Document();
 
@@ -93,8 +83,6 @@ class PdfReportService {
             ),
           ),
           pw.SizedBox(height: 18),
-
-          // Overall Summary Strip
           pw.Row(
             children: [
               _summaryBox('Total Members', '$totalMembers'),
@@ -108,13 +96,11 @@ class PdfReportService {
             ],
           ),
           pw.SizedBox(height: 20),
-
           pw.Text(
-            'Hostel-wise Breakdown',
+            'PG-wise Financial Breakdown',
             style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
           ),
           pw.SizedBox(height: 8),
-
           pw.TableHelper.fromTextArray(
             headerStyle: pw.TextStyle(
               color: PdfColors.white,
@@ -161,9 +147,56 @@ class PdfReportService {
       ),
     );
 
-    await Printing.layoutPdf(
-      onLayout: (format) async => doc.save(),
-      name: 'Nakshatra_PG_Profit_${monthLabel.replaceAll(' ', '_')}.pdf',
+    return doc.save();
+  }
+
+  /// Opens an in-app PDF Preview screen with direct Download & Print buttons.
+  static Future<void> openPdfPreview({
+    required BuildContext context,
+    required List<HostelMonthlyProfit> reports,
+    required String monthLabel,
+    String title = 'Nakshatra PG - Overall Monthly Profit Report',
+  }) async {
+    final filename =
+        'Nakshatra_PG_Profit_${monthLabel.replaceAll(' ', '_')}.pdf';
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(
+            title: Text(title, style: const TextStyle(fontSize: 15)),
+            actions: [
+              IconButton(
+                tooltip: 'Download PDF',
+                icon: const Icon(Icons.download),
+                onPressed: () async {
+                  final bytes = await _buildReportBytes(
+                    reports: reports,
+                    monthLabel: monthLabel,
+                    title: title,
+                  );
+                  await Printing.sharePdf(bytes: bytes, filename: filename);
+                },
+              ),
+            ],
+          ),
+          body: PdfPreview(
+            canChangeOrientation: false,
+            canChangePageFormat: false,
+            pdfFileName: filename,
+            loadingWidget: const Center(child: CircularProgressIndicator()),
+            actionBarTheme: const PdfActionBarTheme(
+              backgroundColor: AppTheme.primary,
+            ),
+            build: (_) => _buildReportBytes(
+              reports: reports,
+              monthLabel: monthLabel,
+              title: title,
+            ),
+          ),
+        ),
+      ),
     );
   }
 
