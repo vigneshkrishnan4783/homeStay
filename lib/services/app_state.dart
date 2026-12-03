@@ -73,12 +73,18 @@ class AppState extends ChangeNotifier {
     final db = _db;
     if (db == null) return;
     try {
-      final hSnap = await db.collection('hostels').get();
+      final hSnap = await db
+          .collection('hostels')
+          .get()
+          .timeout(const Duration(seconds: 4));
       _hostels
         ..clear()
         ..addAll(hSnap.docs.map((d) => Hostel.fromMap(d.id, d.data())));
 
-      final mSnap = await db.collection('members').get();
+      final mSnap = await db
+          .collection('members')
+          .get()
+          .timeout(const Duration(seconds: 4));
       _members
         ..clear()
         ..addAll(mSnap.docs.map((d) => Member.fromMap(d.id, d.data())));

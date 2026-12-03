@@ -16,7 +16,7 @@ Future<void> main() async {
     try {
       await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform,
-      );
+      ).timeout(const Duration(seconds: 5));
       firebaseInitialized = true;
     } catch (e) {
       debugPrint('Firebase init error: $e');
@@ -24,14 +24,16 @@ Future<void> main() async {
   }
 
   final appState = AppState();
-  await appState.initialize(firebaseInitialized: firebaseInitialized);
 
+  // Render UI immediately; load Firestore data in the background
   runApp(
     ChangeNotifierProvider.value(
       value: appState,
       child: const NakshatraHomestayApp(),
     ),
   );
+
+  appState.initialize(firebaseInitialized: firebaseInitialized);
 }
 
 class NakshatraHomestayApp extends StatelessWidget {
