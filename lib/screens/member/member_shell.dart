@@ -52,6 +52,7 @@ class _MemberShellState extends State<MemberShell> {
 
     final pages = [
       _MemberHomeRentTab(member: member),
+      _MemberPaymentHistoryTab(member: member),
       _MemberComplaintsTab(member: member),
       _MemberProfileKycTab(member: member),
     ];
@@ -117,15 +118,19 @@ class _MemberShellState extends State<MemberShell> {
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),
-            label: 'Rent & Pay',
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            label: 'Payments',
           ),
           NavigationDestination(
             icon: Icon(Icons.chat_outlined),
-            label: 'Room Issues',
+            label: 'Issues',
           ),
           NavigationDestination(
             icon: Icon(Icons.badge_outlined),
-            label: 'Profile & KYC',
+            label: 'Profile',
           ),
         ],
       ),
@@ -159,150 +164,187 @@ class _MemberHomeRentTab extends StatelessWidget {
             ),
           ),
 
-        // Dynamic Rent Status Card
-        Card(
-          color: summary.isFullyPaid ? AppTheme.primary : const Color(0xFF7C2D12),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  member.monthlyRent <= 0
-                      ? 'RENT NOT ASSIGNED YET'
-                      : summary.isFullyPaid
-                          ? 'RENT UP TO DATE'
-                          : summary.pendingMonths >= 2
-                              ? '${summary.pendingMonths} MONTHS RENT PENDING'
-                              : 'RENT DUE',
-                  style: const TextStyle(
-                    color: Colors.amber,
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  member.monthlyRent <= 0
-                      ? 'Pending Owner Setup'
-                      : summary.isFullyPaid
-                          ? '₹0 Due'
-                          : '₹${summary.totalPendingAmount.toStringAsFixed(0)}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 32,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  summary.reminderMessage,
-                  style: const TextStyle(color: Colors.white70, fontSize: 13),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  'Join Date: ${DateFormat('dd MMM yyyy').format(member.joinDate)}',
-                  style: const TextStyle(color: Colors.white60, fontSize: 12),
-                ),
-                if (!summary.isFullyPaid) ...[
-                  const SizedBox(height: 16),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
+        // Dynamic Rent Status Card (Hidden/Idle until Admin verifies & assigns rent)
+        if (!member.isVerifiedByAdmin || member.monthlyRent <= 0)
+          Card(
+            color: AppTheme.primary,
+            child: const Padding(
+              padding: EdgeInsets.all(22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.accent,
-                          foregroundColor: Colors.white,
+                      Icon(Icons.hourglass_top, color: Colors.amber),
+                      SizedBox(width: 10),
+                      Text(
+                        'ACCOUNT UNDER REVIEW',
+                        style: TextStyle(
+                          color: Colors.amber,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 1,
                         ),
-                        onPressed: () async {
-                          final result = await PaymentService.startCheckout(
-                            context: context,
-                            amount: member.monthlyRent,
-                            memberName: member.name,
-                            phone: member.phone,
-                            description:
-                                'Rent for Cycle #${summary.unpaidCycleIndices.first}',
-                          );
-                          if (result.success) {
-                            final cycleIdx = summary.unpaidCycleIndices.first;
-                            await state.recordPayment(
-                              member: member,
-                              cycleIndex: cycleIdx,
-                              gateway: result.gateway,
-                              transactionId: result.transactionId,
-                            );
-                            if (context.mounted) {
-                              await showDialog(
-                                context: context,
-                                builder: (ctx) => AlertDialog(
-                                  title: const Row(
-                                    children: [
-                                      Icon(Icons.check_circle,
-                                          color: AppTheme.success),
-                                      SizedBox(width: 8),
-                                      Text('Payment Confirmed'),
-                                    ],
-                                  ),
-                                  content: Text(
-                                    'Amount: ₹${member.monthlyRent.toStringAsFixed(0)}\n'
-                                    'Hostel: ${member.hostelName}\n'
-                                    'Txn ID: ${result.transactionId}\n\n'
-                                    'Your rent payment has been recorded.',
-                                  ),
-                                  actions: [
-                                    ElevatedButton(
-                                      onPressed: () => Navigator.pop(ctx),
-                                      child: const Text('Done'),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            }
-                          }
-                        },
-                        icon: const Icon(Icons.payment),
-                        label: Text(
-                            'Pay 1 Month (₹${member.monthlyRent.toStringAsFixed(0)})'),
                       ),
-                      if (summary.pendingMonths > 1)
-                        OutlinedButton(
-                          style: OutlinedButton.styleFrom(
+                    ],
+                  ),
+                  SizedBox(height: 10),
+                  Text(
+                    'Welcome to Nakshatra PG!',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold),
+                  ),
+                  SizedBox(height: 6),
+                  Text(
+                    'Your profile & ID proof are submitted. Once the Owner verifies your details and assigns your room rent, your payment details will appear here.',
+                    style: TextStyle(color: Colors.white70, fontSize: 13),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          Card(
+            color: summary.isFullyPaid ? AppTheme.primary : const Color(0xFF7C2D12),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    summary.isFullyPaid
+                        ? 'RENT UP TO DATE'
+                        : summary.pendingMonths >= 2
+                            ? '${summary.pendingMonths} MONTHS RENT PENDING'
+                            : 'RENT DUE',
+                    style: const TextStyle(
+                      color: Colors.amber,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    summary.isFullyPaid
+                        ? '₹0 Due'
+                        : '₹${summary.totalPendingAmount.toStringAsFixed(0)}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 32,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    summary.reminderMessage,
+                    style: const TextStyle(color: Colors.white70, fontSize: 13),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Join Date: ${DateFormat('dd MMM yyyy').format(member.joinDate)}',
+                    style: const TextStyle(color: Colors.white60, fontSize: 12),
+                  ),
+                  if (!summary.isFullyPaid) ...[
+                    const SizedBox(height: 16),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.accent,
                             foregroundColor: Colors.white,
-                            side: const BorderSide(color: Colors.white54),
                           ),
                           onPressed: () async {
                             final result = await PaymentService.startCheckout(
                               context: context,
-                              amount: summary.totalPendingAmount,
+                              amount: member.monthlyRent,
                               memberName: member.name,
                               phone: member.phone,
                               description:
-                                  'All ${summary.pendingMonths} Pending Months Rent',
+                                  'Rent for Cycle #${summary.unpaidCycleIndices.first}',
                             );
                             if (result.success) {
-                              for (final cycleIdx
-                                  in summary.unpaidCycleIndices) {
-                                await state.recordPayment(
-                                  member: member,
-                                  cycleIndex: cycleIdx,
-                                  gateway: result.gateway,
-                                  transactionId: result.transactionId,
+                              final cycleIdx = summary.unpaidCycleIndices.first;
+                              await state.recordPayment(
+                                member: member,
+                                cycleIndex: cycleIdx,
+                                gateway: result.gateway,
+                                transactionId: result.transactionId,
+                                status: 'pending_verification',
+                              );
+                              if (context.mounted) {
+                                await showDialog(
+                                  context: context,
+                                  builder: (ctx) => AlertDialog(
+                                    title: const Row(
+                                      children: [
+                                        Icon(Icons.hourglass_bottom,
+                                            color: AppTheme.accent),
+                                        SizedBox(width: 8),
+                                        Text('Payment Submitted'),
+                                      ],
+                                    ),
+                                    content: Text(
+                                      'Amount: ₹${member.monthlyRent.toStringAsFixed(0)}\n'
+                                      'Txn ID: ${result.transactionId}\n\n'
+                                      'Sent to Owner for verification. Once cleared, it will show as Payment Success.',
+                                    ),
+                                    actions: [
+                                      ElevatedButton(
+                                        onPressed: () => Navigator.pop(ctx),
+                                        child: const Text('Done'),
+                                      ),
+                                    ],
+                                  ),
                                 );
                               }
                             }
                           },
-                          child: Text(
-                              'Pay All (${summary.pendingMonths} Mo: ₹${summary.totalPendingAmount.toStringAsFixed(0)})'),
+                          icon: const Icon(Icons.payment),
+                          label: Text(
+                              'Pay 1 Month (₹${member.monthlyRent.toStringAsFixed(0)})'),
                         ),
-                    ],
-                  ),
+                        if (summary.pendingMonths > 1)
+                          OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              side: const BorderSide(color: Colors.white54),
+                            ),
+                            onPressed: () async {
+                              final result = await PaymentService.startCheckout(
+                                context: context,
+                                amount: summary.totalPendingAmount,
+                                memberName: member.name,
+                                phone: member.phone,
+                                description:
+                                    'All ${summary.pendingMonths} Pending Months Rent',
+                              );
+                              if (result.success) {
+                                for (final cycleIdx
+                                    in summary.unpaidCycleIndices) {
+                                  await state.recordPayment(
+                                    member: member,
+                                    cycleIndex: cycleIdx,
+                                    gateway: result.gateway,
+                                    transactionId: result.transactionId,
+                                    status: 'pending_verification',
+                                  );
+                                }
+                              }
+                            },
+                            child: Text(
+                                'Pay All (${summary.pendingMonths} Mo: ₹${summary.totalPendingAmount.toStringAsFixed(0)})'),
+                          ),
+                      ],
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
-        ),
         const SizedBox(height: 20),
 
         if (!summary.isFullyPaid) ...[
@@ -399,6 +441,113 @@ class _MemberHomeRentTab extends StatelessWidget {
                     const Icon(Icons.check_circle, color: AppTheme.success),
                 title: Text('₹${p.amount.toStringAsFixed(0)} • ${p.cycleLabel}'),
                 subtitle: Text('${p.gateway} • ${p.transactionId}'),
+                trailing: Text(DateFormat('dd MMM yyyy').format(p.paidAt)),
+              ),
+            ),
+      ],
+    );
+  }
+}
+
+class _MemberPaymentHistoryTab extends StatelessWidget {
+  final Member member;
+  const _MemberPaymentHistoryTab({required this.member});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final payments = state.paymentsForMember(member.id);
+    final summary = state.rentSummaryFor(member);
+    final totalPaid = payments
+        .where((p) => p.isVerified)
+        .fold<double>(0, (sum, p) => sum + p.amount);
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Total Verified Paid',
+                          style: TextStyle(
+                              fontSize: 12, color: AppTheme.textSecondary)),
+                      const SizedBox(height: 4),
+                      Text(
+                        '₹${totalPaid.toStringAsFixed(0)}',
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.success,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Pending Amount',
+                          style: TextStyle(
+                              fontSize: 12, color: AppTheme.textSecondary)),
+                      const SizedBox(height: 4),
+                      Text(
+                        member.monthlyRent <= 0
+                            ? 'Not Assigned'
+                            : '₹${summary.totalPendingAmount.toStringAsFixed(0)}',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          color: summary.totalPendingAmount > 0
+                              ? AppTheme.danger
+                              : AppTheme.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        const Text('Payment History',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        if (payments.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(20),
+              child: Text('No payments recorded yet.'),
+            ),
+          )
+        else
+          for (final p in payments)
+            Card(
+              margin: const EdgeInsets.only(bottom: 10),
+              child: ListTile(
+                leading: Icon(
+                  p.isVerified ? Icons.verified : Icons.hourglass_bottom,
+                  color: p.isVerified ? AppTheme.success : AppTheme.warning,
+                ),
+                title: Text('₹${p.amount.toStringAsFixed(0)} • ${p.cycleLabel}'),
+                subtitle: Text(
+                  '${p.gateway} • ${p.transactionId}\n'
+                  '${p.isVerified ? 'Verified & Payment Success ✓' : 'Awaiting Admin Clearance'}',
+                ),
+                isThreeLine: true,
                 trailing: Text(DateFormat('dd MMM yyyy').format(p.paidAt)),
               ),
             ),

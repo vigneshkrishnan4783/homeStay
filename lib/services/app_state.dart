@@ -176,6 +176,18 @@ class AppState extends ChangeNotifier {
             e['id'] as String, Map<String, dynamic>.from(e))));
       }
       _ownerWhatsAppPhone = prefs.getString('owner_whatsapp_phone') ?? '';
+
+      // Restore login session across browser refresh
+      final savedRole = prefs.getString('session_role');
+      final savedMemberId = prefs.getString('session_member_id');
+      if (savedRole == 'admin') {
+        _role = UserRole.admin;
+      } else if (savedRole == 'member' &&
+          savedMemberId != null &&
+          _members.any((m) => m.id == savedMemberId)) {
+        _role = UserRole.member;
+        _loggedInMemberId = savedMemberId;
+      }
     } catch (e) {
       debugPrint('Local cache load error: $e');
     }
@@ -277,6 +289,9 @@ class AppState extends ChangeNotifier {
     }
     _role = UserRole.admin;
     _loggedInMemberId = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('session_role', 'admin');
+    await prefs.remove('session_member_id');
     notifyListeners();
     return true;
   }
@@ -336,6 +351,9 @@ class AppState extends ChangeNotifier {
     }
     _role = UserRole.admin;
     _loggedInMemberId = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('session_role', 'admin');
+    await prefs.remove('session_member_id');
     notifyListeners();
     return true;
   }
@@ -358,6 +376,9 @@ class AppState extends ChangeNotifier {
     }
     _role = UserRole.admin;
     _loggedInMemberId = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('session_role', 'admin');
+    await prefs.remove('session_member_id');
     notifyListeners();
     return true;
   }
@@ -405,6 +426,9 @@ class AppState extends ChangeNotifier {
       }
       _role = UserRole.member;
       _loggedInMemberId = match.id;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('session_role', 'member');
+      await prefs.setString('session_member_id', match.id);
       notifyListeners();
       return match;
     } catch (_) {
@@ -472,9 +496,12 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void logout() {
+  Future<void> logout() async {
     _role = UserRole.none;
     _loggedInMemberId = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('session_role');
+    await prefs.remove('session_member_id');
     notifyListeners();
   }
 
@@ -656,6 +683,7 @@ class AppState extends ChangeNotifier {
     required int cycleIndex,
     required String gateway,
     required String transactionId,
+    String status = 'paid',
   }) async {
     final payment = RentPayment(
       id: _uuid.v4(),
@@ -668,12 +696,42 @@ class AppState extends ChangeNotifier {
       paidAt: DateTime.now(),
       gateway: gateway,
       transactionId: transactionId,
+      status: status,
     );
     _payments.insert(0, payment);
     await _saveToLocalCache();
     if (_db != null) {
       try {
         await _db!.collection('payments').doc(payment.id).set(payment.toMap());
+      } catch (_) {}
+    }
+    notifyListeners();
+  }
+
+  Future<void> clearPaymentByAdmin(String paymentId) async {
+    final idx = _payments.indexWhere((p) => p.id == paymentId);
+    if (idx == -1) return;
+    final p = _payments[idx];
+    _payments[idx] = RentPayment(
+      id: p.id,
+      memberId: p.memberId,
+      memberName: p.memberName,
+      hostelId: p.hostelId,
+      amount: p.amount,
+      cycleIndex: p.cycleIndex,
+      cycleLabel: p.cycleLabel,
+      paidAt: p.paidAt,
+      gateway: p.gateway,
+      transactionId: p.transactionId,
+      status: 'paid',
+    );
+    await _saveToLocalCache();
+    if (_db != null) {
+      try {
+        await _db!
+            .collection('payments')
+            .doc(paymentId)
+            .update({'status': 'paid'});
       } catch (_) {}
     }
     notifyListeners();

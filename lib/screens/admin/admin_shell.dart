@@ -1041,9 +1041,41 @@ class _AdminPaymentsTab extends StatelessWidget {
         .where((m) => state.rentSummaryFor(m).pendingMonths > 0)
         .toList();
 
+    final pendingClearance =
+        state.payments.where((p) => !p.isVerified).toList();
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (pendingClearance.isNotEmpty) ...[
+          const Text('Payment Clearance (Verify Member Payments)',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          for (final p in pendingClearance)
+            Card(
+              color: const Color(0xFFFFFBEB),
+              margin: const EdgeInsets.only(bottom: 10),
+              child: ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: AppTheme.accent,
+                  child: Icon(Icons.verified_outlined, color: Colors.white),
+                ),
+                title: Text('${p.memberName} • ₹${p.amount.toStringAsFixed(0)}'),
+                subtitle: Text('${p.cycleLabel}\n${p.gateway} • ${p.transactionId}'),
+                isThreeLine: true,
+                trailing: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.success,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () => state.clearPaymentByAdmin(p.id),
+                  icon: const Icon(Icons.check_circle, size: 16),
+                  label: const Text('Clear'),
+                ),
+              ),
+            ),
+          const SizedBox(height: 16),
+        ],
         Card(
           child: ListTile(
             leading: const Icon(Icons.payment, color: AppTheme.accent),

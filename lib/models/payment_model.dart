@@ -9,7 +9,9 @@ class RentPayment {
   final DateTime paidAt;
   final String gateway; // 'Razorpay', 'UPI', 'Cash'
   final String transactionId;
-  final String status; // 'paid'
+  final String status; // 'pending_verification' | 'paid'
+
+  bool get isVerified => status == 'paid';
 
   const RentPayment({
     required this.id,
