@@ -1,14 +1,14 @@
 importScripts("https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js");
 importScripts("https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js");
 
-// Replace apiKey, appId, and messagingSenderId from your Firebase Console -> homestay-713fb -> Web App Config
 firebase.initializeApp({
-  apiKey: "YOUR_WEB_API_KEY",
+  apiKey: "AIzaSyBwzknbH7SKkc68BJoZK7a-q2fikgxWWaM",
   authDomain: "homestay-713fb.firebaseapp.com",
   projectId: "homestay-713fb",
   storageBucket: "homestay-713fb.firebasestorage.app",
-  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-  appId: "YOUR_WEB_APP_ID"
+  messagingSenderId: "166201673409",
+  appId: "1:166201673409:web:43b473e38e61f304bab640",
+  measurementId: "G-EJH10YNKTC"
 });
 
 const messaging = firebase.messaging();

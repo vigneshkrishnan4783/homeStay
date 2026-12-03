@@ -9,8 +9,7 @@ import 'package:flutter/foundation.dart'
 /// or run `flutterfire configure --project=homestay-713fb`.
 class DefaultFirebaseOptions {
   static bool get isConfigured =>
-      web.apiKey != 'YOUR_WEB_API_KEY' &&
-      !web.apiKey.startsWith('YOUR_');
+      !currentPlatform.apiKey.startsWith('YOUR_');
 
   static FirebaseOptions get currentPlatform {
     if (kIsWeb) {
@@ -27,18 +26,19 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'YOUR_WEB_API_KEY',
-    appId: 'YOUR_WEB_APP_ID',
-    messagingSenderId: 'YOUR_MESSAGING_SENDER_ID',
+    apiKey: 'AIzaSyBwzknbH7SKkc68BJoZK7a-q2fikgxWWaM',
+    appId: '1:166201673409:web:43b473e38e61f304bab640',
+    messagingSenderId: '166201673409',
     projectId: 'homestay-713fb',
     authDomain: 'homestay-713fb.firebaseapp.com',
     storageBucket: 'homestay-713fb.firebasestorage.app',
+    measurementId: 'G-EJH10YNKTC',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'YOUR_ANDROID_API_KEY',
     appId: 'YOUR_ANDROID_APP_ID',
-    messagingSenderId: 'YOUR_MESSAGING_SENDER_ID',
+    messagingSenderId: '166201673409',
     projectId: 'homestay-713fb',
     storageBucket: 'homestay-713fb.firebasestorage.app',
   );
@@ -46,7 +46,7 @@ class DefaultFirebaseOptions {
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'YOUR_IOS_API_KEY',
     appId: 'YOUR_IOS_APP_ID',
-    messagingSenderId: 'YOUR_MESSAGING_SENDER_ID',
+    messagingSenderId: '166201673409',
     projectId: 'homestay-713fb',
     storageBucket: 'homestay-713fb.firebasestorage.app',
     iosBundleId: 'com.nakshatra.homestay',
