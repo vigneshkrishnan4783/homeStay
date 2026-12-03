@@ -1,0 +1,33 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid));
+    }
+
+    // Member Profile Photo: Member can upload/update their own photo; Admin can do anything
+    match /members/{memberId}/profile/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() || (
+        isSignedIn() &&
+        firestore.get(/databases/(default)/documents/members/$(memberId)).data.authUid == request.auth.uid
+      );
+    }
+
+    // Sensitive KYC ID Proofs (Aadhaar / PAN):
+    // - Only Admin can upload, edit, or delete
+    // - Only Admin and the specific Member can read
+    match /members/{memberId}/kyc/{fileName} {
+      allow read: if isAdmin() || (
+        isSignedIn() &&
+        firestore.get(/databases/(default)/documents/members/$(memberId)).data.authUid == request.auth.uid
+      );
+      allow write, delete: if isAdmin();
+    }
+  }
+}

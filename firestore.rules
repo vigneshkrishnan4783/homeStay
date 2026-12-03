@@ -1,0 +1,98 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isOwnerMember(memberId) {
+      return isSignedIn() &&
+        get(/databases/$(database)/documents/members/$(memberId)).data.authUid == request.auth.uid;
+    }
+
+    // Admins registry
+    match /admins/{adminId} {
+      allow read: if isSignedIn() && request.auth.uid == adminId;
+      allow write: if false; // Managed via Firebase Console / Admin SDK
+    }
+
+    // Hostels: readable by signed-in users, writable only by Admin
+    match /hostels/{hostelId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // Members:
+    // - Admin can read/write/delete any member & ID proofs
+    // - Member can read their own record
+    // - Member can ONLY update address, photoUrl, and fcmToken (NOT phone, idProofs, monthlyRent, joinDate)
+    match /members/{memberId} {
+      allow read: if isAdmin() || isOwnerMember(memberId);
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        isOwnerMember(memberId) &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['address', 'photoUrl', 'fcmToken', 'updatedAt'])
+      );
+    }
+
+    // Mobile number change requests:
+    // - Member can create a pending request for their own memberId and read their own requests
+    // - Only Admin can approve/reject (update) or read all requests
+    match /phone_change_requests/{requestId} {
+      allow read: if isAdmin() || (
+        isSignedIn() && resource.data.authUid == request.auth.uid
+      );
+      allow create: if isSignedIn() &&
+        request.resource.data.authUid == request.auth.uid &&
+        request.resource.data.status == 'pending';
+      allow update, delete: if isAdmin();
+    }
+
+    // Payments:
+    // - Admin can read/write all
+    // - Member can read their own payments and create a payment record for themselves
+    match /payments/{paymentId} {
+      allow read: if isAdmin() || (
+        isSignedIn() && resource.data.authUid == request.auth.uid
+      );
+      allow create: if isAdmin() || (
+        isSignedIn() && request.resource.data.authUid == request.auth.uid
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    // Complaints & WhatsApp-style thread messages
+    match /complaints/{complaintId} {
+      allow read: if isAdmin() || (
+        isSignedIn() && resource.data.authUid == request.auth.uid
+      );
+      allow create: if isSignedIn() &&
+        request.resource.data.authUid == request.auth.uid;
+      allow update: if isAdmin() || (
+        isSignedIn() && resource.data.authUid == request.auth.uid
+      );
+      allow delete: if isAdmin();
+
+      match /messages/{msgId} {
+        allow read, create: if isAdmin() || (
+          isSignedIn() &&
+          get(/databases/$(database)/documents/complaints/$(complaintId)).data.authUid == request.auth.uid
+        );
+      }
+    }
+
+    // Notification logs / reminders
+    match /reminders/{reminderId} {
+      allow read: if isAdmin() || (
+        isSignedIn() && resource.data.authUid == request.auth.uid
+      );
+      allow write: if isAdmin() || isSignedIn();
+    }
+  }
+}

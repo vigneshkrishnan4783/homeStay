@@ -1,0 +1,581 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
+import 'package:uuid/uuid.dart';
+import '../core/utils/rent_calculator.dart';
+import '../firebase_options.dart';
+import '../models/complaint_model.dart';
+import '../models/hostel_model.dart';
+import '../models/member_model.dart';
+import '../models/payment_model.dart';
+import '../models/phone_change_request_model.dart';
+import 'notification_service.dart';
+
+enum UserRole { none, admin, member }
+
+class AppState extends ChangeNotifier {
+  final _uuid = const Uuid();
+
+  bool _firebaseReady = false;
+  bool get firebaseReady => _firebaseReady;
+
+  UserRole _role = UserRole.none;
+  UserRole get role => _role;
+
+  String? _loggedInMemberId;
+  Member? get currentMember {
+    if (_loggedInMemberId == null) return null;
+    try {
+      return _members.firstWhere((m) => m.id == _loggedInMemberId);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Optional simulated date for testing/demoing 1-day-before & due-date reminders.
+  DateTime? _simulatedDate;
+  DateTime get effectiveDate => _simulatedDate ?? DateTime.now();
+  bool get isSimulatingDate => _simulatedDate != null;
+
+  void setSimulatedDate(DateTime? date) {
+    _simulatedDate = date;
+    notifyListeners();
+  }
+
+  final List<Hostel> _hostels = [];
+  final List<Member> _members = [];
+  final List<RentPayment> _payments = [];
+  final List<PhoneChangeRequest> _phoneRequests = [];
+  final List<Complaint> _complaints = [];
+  final List<ReminderAlert> _triggeredReminders = [];
+
+  List<Hostel> get hostels => List.unmodifiable(_hostels);
+  List<Member> get members => List.unmodifiable(_members);
+  List<RentPayment> get payments => List.unmodifiable(_payments);
+  List<PhoneChangeRequest> get phoneRequests =>
+      List.unmodifiable(_phoneRequests);
+  List<Complaint> get complaints => List.unmodifiable(_complaints);
+  List<ReminderAlert> get triggeredReminders =>
+      List.unmodifiable(_triggeredReminders);
+
+  FirebaseFirestore? get _db =>
+      _firebaseReady ? FirebaseFirestore.instance : null;
+
+  Future<void> initialize({required bool firebaseInitialized}) async {
+    _firebaseReady = firebaseInitialized && DefaultFirebaseOptions.isConfigured;
+    if (_firebaseReady) {
+      await _loadFromFirestore();
+    }
+    notifyListeners();
+  }
+
+  Future<void> _loadFromFirestore() async {
+    final db = _db;
+    if (db == null) return;
+    try {
+      final hSnap = await db.collection('hostels').get();
+      _hostels
+        ..clear()
+        ..addAll(hSnap.docs.map((d) => Hostel.fromMap(d.id, d.data())));
+
+      final mSnap = await db.collection('members').get();
+      _members
+        ..clear()
+        ..addAll(mSnap.docs.map((d) => Member.fromMap(d.id, d.data())));
+
+      final pSnap = await db.collection('payments').get();
+      _payments
+        ..clear()
+        ..addAll(pSnap.docs.map((d) => RentPayment.fromMap(d.id, d.data())));
+
+      final rSnap = await db.collection('phone_change_requests').get();
+      _phoneRequests
+        ..clear()
+        ..addAll(
+            rSnap.docs.map((d) => PhoneChangeRequest.fromMap(d.id, d.data())));
+
+      final cSnap = await db.collection('complaints').get();
+      _complaints.clear();
+      for (final doc in cSnap.docs) {
+        final msgSnap = await doc.reference
+            .collection('messages')
+            .orderBy('sentAt')
+            .get();
+        final msgs = msgSnap.docs
+            .map((m) => ComplaintMessage.fromMap(m.id, m.data()))
+            .toList();
+        _complaints.add(Complaint.fromMap(doc.id, doc.data(), messages: msgs));
+      }
+    } catch (e) {
+      debugPrint('Firestore load error: $e');
+    }
+  }
+
+  /// Generates realistic dynamic sample data on demand (for quick demoing)
+  /// without hardcoding anything into the UI.
+  Future<void> seedDemoData() async {
+    if (_hostels.isNotEmpty) return;
+
+    final h1 = Hostel(
+      id: _uuid.v4(),
+      name: 'Nakshatra Kowdiar',
+      location: 'Kowdiar, Trivandrum',
+      totalRooms: 12,
+      defaultMonthlyRent: 6500,
+      createdAt: DateTime.now(),
+    );
+    final h2 = Hostel(
+      id: _uuid.v4(),
+      name: 'Nakshatra Palayam',
+      location: 'Palayam, Trivandrum',
+      totalRooms: 10,
+      defaultMonthlyRent: 6000,
+      createdAt: DateTime.now(),
+    );
+    final h3 = Hostel(
+      id: _uuid.v4(),
+      name: 'Nakshatra Nalanchira',
+      location: 'Nalanchira, Trivandrum',
+      totalRooms: 15,
+      defaultMonthlyRent: 5500,
+      createdAt: DateTime.now(),
+    );
+
+    for (final h in [h1, h2, h3]) {
+      await addHostel(h);
+    }
+
+    final now = DateTime.now();
+    // 1. Vignesh - Joined on 5th (2 months ago -> 1 paid, 2 months pending or due)
+    final m1 = Member(
+      id: _uuid.v4(),
+      uniqueId: 'NH-KWD-001',
+      name: 'Vignesh Krishnan',
+      phone: '9876543210',
+      address: '14, MG Road, Kochi, Kerala',
+      hostelId: h1.id,
+      hostelName: h1.name,
+      roomNumber: '101',
+      joinDate: DateTime(now.year, now.month - 2, 5),
+      monthlyRent: 6500,
+      aadhaarNumber: '482910384712',
+      panNumber: 'ABCDE1234F',
+      aadhaarDocUrl: 'demo://aadhaar/NH-KWD-001',
+      panDocUrl: 'demo://pan/NH-KWD-001',
+    );
+    // 2. Arun - Joined on 1st (all paid)
+    final m2 = Member(
+      id: _uuid.v4(),
+      uniqueId: 'NH-PLY-002',
+      name: 'Arun Kumar',
+      phone: '9876501234',
+      address: '22, Gandhi Nagar, Madurai',
+      hostelId: h2.id,
+      hostelName: h2.name,
+      roomNumber: '204',
+      joinDate: DateTime(now.year, now.month - 1, 1),
+      monthlyRent: 6000,
+      aadhaarNumber: '918273645510',
+      panNumber: 'PQRSX9876L',
+      aadhaarDocUrl: 'demo://aadhaar/NH-PLY-002',
+    );
+    // 3. Karthik - Joined on 15th (3 months pending!)
+    final m3 = Member(
+      id: _uuid.v4(),
+      uniqueId: 'NH-NLC-003',
+      name: 'Karthik Raja',
+      phone: '9123456780',
+      address: '8, Anna Salai, Chennai',
+      hostelId: h3.id,
+      hostelName: h3.name,
+      roomNumber: '302',
+      joinDate: DateTime(now.year, now.month - 2, 15),
+      monthlyRent: 5500,
+      aadhaarNumber: '774411223388',
+      panNumber: 'LMNOP4321K',
+      aadhaarDocUrl: 'demo://aadhaar/NH-NLC-003',
+    );
+
+    for (final m in [m1, m2, m3]) {
+      await addMember(m);
+    }
+
+    // Record 1st month paid for Vignesh, both months paid for Arun, 0 paid for Karthik
+    await recordPayment(
+      member: m1,
+      cycleIndex: 1,
+      gateway: 'Razorpay (UPI)',
+      transactionId: 'pay_rzp_demo_001',
+    );
+    await recordPayment(
+      member: m2,
+      cycleIndex: 1,
+      gateway: 'Razorpay (UPI)',
+      transactionId: 'pay_rzp_demo_002',
+    );
+    await recordPayment(
+      member: m2,
+      cycleIndex: 2,
+      gateway: 'Razorpay (Card)',
+      transactionId: 'pay_rzp_demo_003',
+    );
+
+    // Sample complaint from Vignesh
+    await createComplaint(
+      member: m1,
+      category: 'Wi-Fi',
+      title: 'Room 101 Wi-Fi speed is slow',
+      initialMessage: 'Hi Anna, Room 101 Wi-Fi keeps disconnecting since morning.',
+    );
+  }
+
+  // ---------------- AUTH ----------------
+
+  Future<bool> loginAsAdmin(String pin) async {
+    if (pin.trim() == '1234' || pin.trim() == 'admin123') {
+      if (_firebaseReady) {
+        try {
+          if (FirebaseAuth.instance.currentUser == null) {
+            await FirebaseAuth.instance.signInAnonymously();
+          }
+        } catch (_) {}
+      }
+      _role = UserRole.admin;
+      _loggedInMemberId = null;
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
+  Future<Member?> loginAsMember(String phoneOrUniqueId) async {
+    final query = phoneOrUniqueId.trim().toLowerCase();
+    try {
+      final match = _members.firstWhere(
+        (m) =>
+            m.phone.toLowerCase() == query ||
+            m.uniqueId.toLowerCase() == query,
+      );
+      if (_firebaseReady) {
+        try {
+          if (FirebaseAuth.instance.currentUser == null) {
+            await FirebaseAuth.instance.signInAnonymously();
+          }
+        } catch (_) {}
+      }
+      _role = UserRole.member;
+      _loggedInMemberId = match.id;
+      notifyListeners();
+      return match;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void logout() {
+    _role = UserRole.none;
+    _loggedInMemberId = null;
+    notifyListeners();
+  }
+
+  // ---------------- HOSTELS ----------------
+
+  Future<void> addHostel(Hostel hostel) async {
+    _hostels.add(hostel);
+    if (_db != null) {
+      await _db!.collection('hostels').doc(hostel.id).set(hostel.toMap());
+    }
+    notifyListeners();
+  }
+
+  Future<void> deleteHostel(String hostelId) async {
+    _hostels.removeWhere((h) => h.id == hostelId);
+    if (_db != null) {
+      await _db!.collection('hostels').doc(hostelId).delete();
+    }
+    notifyListeners();
+  }
+
+  // ---------------- MEMBERS & KYC ----------------
+
+  String generateUniqueId(String hostelName) {
+    final clean = hostelName.replaceAll(RegExp(r'[^A-Za-z]'), '').toUpperCase();
+    final prefix = clean.length >= 3 ? clean.substring(0, 3) : 'NHS';
+    final num = (_members.length + 1).toString().padLeft(3, '0');
+    return 'NH-$prefix-$num';
+  }
+
+  Future<void> addMember(Member member) async {
+    _members.add(member);
+    if (_db != null) {
+      await _db!.collection('members').doc(member.id).set(member.toMap());
+    }
+    notifyListeners();
+  }
+
+  /// Admin-only full update (including KYC ID proofs, rent, room, etc.)
+  Future<void> adminUpdateMember(Member updated) async {
+    final idx = _members.indexWhere((m) => m.id == updated.id);
+    if (idx != -1) {
+      _members[idx] = updated;
+      if (_db != null) {
+        await _db!.collection('members').doc(updated.id).set(updated.toMap());
+      }
+      notifyListeners();
+    }
+  }
+
+  /// Admin-only delete member or KYC document
+  Future<void> adminDeleteMember(String memberId) async {
+    _members.removeWhere((m) => m.id == memberId);
+    if (_db != null) {
+      await _db!.collection('members').doc(memberId).delete();
+    }
+    notifyListeners();
+  }
+
+  /// Member-only safe profile update: ONLY Address & PhotoUrl allowed.
+  /// Phone number & ID proofs CANNOT be modified here.
+  Future<void> memberUpdateProfile({
+    required String memberId,
+    required String address,
+    String? photoUrl,
+  }) async {
+    final idx = _members.indexWhere((m) => m.id == memberId);
+    if (idx == -1) return;
+    final updated = _members[idx].copyWith(
+      address: address,
+      photoUrl: photoUrl ?? _members[idx].photoUrl,
+    );
+    _members[idx] = updated;
+    if (_db != null) {
+      await _db!.collection('members').doc(memberId).update({
+        'address': address,
+        if (photoUrl != null) 'photoUrl': photoUrl,
+        'updatedAt': DateTime.now().toIso8601String(),
+      });
+    }
+    notifyListeners();
+  }
+
+  Future<void> saveMemberFcmToken(String memberId, String token) async {
+    final idx = _members.indexWhere((m) => m.id == memberId);
+    if (idx == -1) return;
+    _members[idx] = _members[idx].copyWith(fcmToken: token);
+    if (_db != null) {
+      await _db!.collection('members').doc(memberId).update({'fcmToken': token});
+    }
+    notifyListeners();
+  }
+
+  // ---------------- PHONE CHANGE REQUESTS ----------------
+
+  Future<void> requestPhoneChange({
+    required Member member,
+    required String newPhone,
+    required String reason,
+  }) async {
+    final req = PhoneChangeRequest(
+      id: _uuid.v4(),
+      memberId: member.id,
+      memberName: member.name,
+      uniqueId: member.uniqueId,
+      oldPhone: member.phone,
+      newPhone: newPhone.trim(),
+      reason: reason.trim(),
+      status: RequestStatus.pending,
+      requestedAt: DateTime.now(),
+    );
+    _phoneRequests.insert(0, req);
+    if (_db != null) {
+      await _db!
+          .collection('phone_change_requests')
+          .doc(req.id)
+          .set(req.toMap());
+    }
+    notifyListeners();
+  }
+
+  Future<void> reviewPhoneChangeRequest({
+    required String requestId,
+    required bool approve,
+  }) async {
+    final rIdx = _phoneRequests.indexWhere((r) => r.id == requestId);
+    if (rIdx == -1) return;
+    final req = _phoneRequests[rIdx];
+    final updatedReq = req.copyWith(
+      status: approve ? RequestStatus.approved : RequestStatus.rejected,
+      reviewedAt: DateTime.now(),
+    );
+    _phoneRequests[rIdx] = updatedReq;
+
+    if (approve) {
+      final mIdx = _members.indexWhere((m) => m.id == req.memberId);
+      if (mIdx != -1) {
+        _members[mIdx] = _members[mIdx].copyWith(phone: req.newPhone);
+        if (_db != null) {
+          await _db!
+              .collection('members')
+              .doc(req.memberId)
+              .update({'phone': req.newPhone});
+        }
+      }
+    }
+
+    if (_db != null) {
+      await _db!
+          .collection('phone_change_requests')
+          .doc(requestId)
+          .update(updatedReq.toMap());
+    }
+    notifyListeners();
+  }
+
+  // ---------------- PAYMENTS & RENT STATS ----------------
+
+  List<RentPayment> paymentsForMember(String memberId) {
+    return _payments.where((p) => p.memberId == memberId).toList();
+  }
+
+  RentStatusSummary rentSummaryFor(Member member) {
+    return RentCalculator.evaluate(
+      member: member,
+      memberPayments: paymentsForMember(member.id),
+      referenceDate: effectiveDate,
+    );
+  }
+
+  Future<void> recordPayment({
+    required Member member,
+    required int cycleIndex,
+    required String gateway,
+    required String transactionId,
+  }) async {
+    final payment = RentPayment(
+      id: _uuid.v4(),
+      memberId: member.id,
+      memberName: member.name,
+      hostelId: member.hostelId,
+      amount: member.monthlyRent,
+      cycleIndex: cycleIndex,
+      cycleLabel: RentCalculator.cycleLabelFor(member.joinDate, cycleIndex),
+      paidAt: DateTime.now(),
+      gateway: gateway,
+      transactionId: transactionId,
+    );
+    _payments.insert(0, payment);
+    if (_db != null) {
+      await _db!.collection('payments').doc(payment.id).set(payment.toMap());
+    }
+    notifyListeners();
+  }
+
+  // ---------------- COMPLAINTS (WHATSAPP-STYLE CHAT) ----------------
+
+  Future<void> createComplaint({
+    required Member member,
+    required String category,
+    required String title,
+    required String initialMessage,
+  }) async {
+    final now = DateTime.now();
+    final msg = ComplaintMessage(
+      id: _uuid.v4(),
+      senderRole: 'member',
+      senderName: member.name,
+      text: initialMessage,
+      sentAt: now,
+    );
+    final complaint = Complaint(
+      id: _uuid.v4(),
+      memberId: member.id,
+      memberName: member.name,
+      hostelId: member.hostelId,
+      hostelName: member.hostelName,
+      roomNumber: member.roomNumber,
+      category: category,
+      title: title,
+      status: ComplaintStatus.open,
+      createdAt: now,
+      updatedAt: now,
+      messages: [msg],
+    );
+    _complaints.insert(0, complaint);
+    if (_db != null) {
+      final ref = _db!.collection('complaints').doc(complaint.id);
+      await ref.set(complaint.toMap());
+      await ref.collection('messages').doc(msg.id).set(msg.toMap());
+    }
+    notifyListeners();
+  }
+
+  Future<void> sendComplaintReply({
+    required String complaintId,
+    required String senderRole,
+    required String senderName,
+    required String text,
+  }) async {
+    final idx = _complaints.indexWhere((c) => c.id == complaintId);
+    if (idx == -1 || text.trim().isEmpty) return;
+
+    final now = DateTime.now();
+    final msg = ComplaintMessage(
+      id: _uuid.v4(),
+      senderRole: senderRole,
+      senderName: senderName,
+      text: text.trim(),
+      sentAt: now,
+    );
+    final existing = _complaints[idx];
+    final nextStatus =
+        senderRole == 'admin' && existing.status == ComplaintStatus.open
+            ? ComplaintStatus.inProgress
+            : existing.status;
+
+    _complaints[idx] = existing.copyWith(
+      status: nextStatus,
+      updatedAt: now,
+      messages: [...existing.messages, msg],
+    );
+
+    if (_db != null) {
+      final ref = _db!.collection('complaints').doc(complaintId);
+      await ref.update({
+        'status': nextStatus.name,
+        'updatedAt': now.toIso8601String(),
+      });
+      await ref.collection('messages').doc(msg.id).set(msg.toMap());
+    }
+    notifyListeners();
+  }
+
+  Future<void> updateComplaintStatus(
+      String complaintId, ComplaintStatus status) async {
+    final idx = _complaints.indexWhere((c) => c.id == complaintId);
+    if (idx == -1) return;
+    final now = DateTime.now();
+    _complaints[idx] = _complaints[idx].copyWith(status: status, updatedAt: now);
+    if (_db != null) {
+      await _db!.collection('complaints').doc(complaintId).update({
+        'status': status.name,
+        'updatedAt': now.toIso8601String(),
+      });
+    }
+    notifyListeners();
+  }
+
+  // ---------------- REMINDERS ----------------
+
+  List<ReminderAlert> runDueReminderCheck() {
+    final alerts = NotificationService.instance.evaluateDueReminders(
+      members: _members,
+      allPayments: _payments,
+      referenceDate: effectiveDate,
+    );
+    _triggeredReminders
+      ..clear()
+      ..addAll(alerts);
+    notifyListeners();
+    return alerts;
+  }
+}

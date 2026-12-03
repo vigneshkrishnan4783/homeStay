@@ -1,0 +1,980 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
+import '../../core/theme/app_theme.dart';
+import '../../models/complaint_model.dart';
+import '../../models/hostel_model.dart';
+import '../../models/member_model.dart';
+import '../../models/phone_change_request_model.dart';
+import '../../services/app_state.dart';
+import '../shared/complaint_chat_screen.dart';
+
+class AdminShell extends StatefulWidget {
+  const AdminShell({super.key});
+
+  @override
+  State<AdminShell> createState() => _AdminShellState();
+}
+
+class _AdminShellState extends State<AdminShell> {
+  int _tabIndex = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final pendingPhoneCount = state.phoneRequests
+        .where((r) => r.status == RequestStatus.pending)
+        .length;
+    final openComplaintsCount = state.complaints
+        .where((c) => c.status != ComplaintStatus.resolved)
+        .length;
+
+    final pages = [
+      const _AdminOverviewTab(),
+      const _AdminHostelsMembersTab(),
+      const _AdminPaymentsTab(),
+      const _AdminComplaintsTab(),
+    ];
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Row(
+          children: [
+            Icon(Icons.apartment_rounded, color: AppTheme.accent),
+            SizedBox(width: 10),
+            Text('Nakshatra Homestay • Admin'),
+          ],
+        ),
+        actions: [
+          if (state.isSimulatingDate)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ActionChip(
+                backgroundColor: AppTheme.accentLight,
+                label: Text(
+                  'Sim: ${DateFormat('dd MMM').format(state.effectiveDate)}',
+                  style: const TextStyle(fontSize: 12, color: AppTheme.primary),
+                ),
+                onPressed: () => state.setSimulatedDate(null),
+              ),
+            ),
+          IconButton(
+            tooltip: 'Logout',
+            onPressed: state.logout,
+            icon: const Icon(Icons.logout),
+          ),
+        ],
+      ),
+      body: pages[_tabIndex],
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tabIndex,
+        onDestinationSelected: (i) => setState(() => _tabIndex = i),
+        destinations: [
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: pendingPhoneCount > 0,
+              label: Text('$pendingPhoneCount'),
+              child: const Icon(Icons.dashboard_outlined),
+            ),
+            label: 'Overview',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.groups_outlined),
+            label: 'Hostels',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.payments_outlined),
+            label: 'Payments',
+          ),
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: openComplaintsCount > 0,
+              label: Text('$openComplaintsCount'),
+              child: const Icon(Icons.support_agent_outlined),
+            ),
+            label: 'Issues',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AdminOverviewTab extends StatelessWidget {
+  const _AdminOverviewTab();
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final totalCollected =
+        state.payments.fold<double>(0, (sum, p) => sum + p.amount);
+
+    double totalPendingAmount = 0;
+    int pendingMembersCount = 0;
+    int multiMonthDefaulters = 0;
+
+    for (final m in state.members) {
+      final summary = state.rentSummaryFor(m);
+      if (summary.pendingMonths > 0) {
+        pendingMembersCount++;
+        totalPendingAmount += summary.totalPendingAmount;
+      }
+      if (summary.pendingMonths >= 2) {
+        multiMonthDefaulters++;
+      }
+    }
+
+    final pendingPhoneRequests = state.phoneRequests
+        .where((r) => r.status == RequestStatus.pending)
+        .toList();
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        // Demo Date Simulator & Reminder Trigger
+        Card(
+          color: AppTheme.primary,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.notifications_active,
+                        color: AppTheme.accent),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Dynamic Rent Reminder Engine (${DateFormat('dd MMM yyyy').format(state.effectiveDate)})',
+                        style: const TextStyle(
+                            color: Colors.white, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.accent,
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () {
+                        final alerts = state.runDueReminderCheck();
+                        showDialog(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: Text('Reminders Checked (${alerts.length})'),
+                            content: alerts.isEmpty
+                                ? const Text(
+                                    'No reminders due on this date. Try picking a due date or 1 day before via "Simulate Date".')
+                                : SizedBox(
+                                    width: 360,
+                                    child: ListView.builder(
+                                      shrinkWrap: true,
+                                      itemCount: alerts.length,
+                                      itemBuilder: (_, i) {
+                                        final a = alerts[i];
+                                        return ListTile(
+                                          leading: Icon(
+                                            a.type == 'before_due'
+                                                ? Icons.alarm
+                                                : Icons.warning_amber,
+                                            color: AppTheme.accent,
+                                          ),
+                                          title: Text(
+                                              '${a.memberName} (${a.hostelName})'),
+                                          subtitle: Text(a.body),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx),
+                                child: const Text('OK'),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.send_to_mobile, size: 18),
+                      label: const Text('Run Reminder Check'),
+                    ),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: Colors.white38),
+                      ),
+                      onPressed: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: state.effectiveDate,
+                          firstDate: DateTime(2025),
+                          lastDate: DateTime(2028),
+                        );
+                        if (picked != null) {
+                          state.setSimulatedDate(picked);
+                        }
+                      },
+                      icon: const Icon(Icons.calendar_today, size: 16),
+                      label: const Text('Simulate Date (Jan 4 / Jan 5)'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Summary KPI Cards
+        GridView.count(
+          crossAxisCount: MediaQuery.of(context).size.width > 700 ? 4 : 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 12,
+          childAspectRatio: 1.5,
+          children: [
+            _kpiCard('Hostels', '${state.hostels.length}',
+                Icons.apartment_rounded, AppTheme.primary),
+            _kpiCard('Collected Rent', '₹${totalCollected.toStringAsFixed(0)}',
+                Icons.check_circle_outline, AppTheme.success),
+            _kpiCard(
+                'Pending ($pendingMembersCount)',
+                '₹${totalPendingAmount.toStringAsFixed(0)}',
+                Icons.pending_actions,
+                AppTheme.warning),
+            _kpiCard('2+ Months Due', '$multiMonthDefaulters Boys',
+                Icons.warning_amber_rounded, AppTheme.danger),
+          ],
+        ),
+        const SizedBox(height: 20),
+
+        // Pending Phone Change Requests (Admin Approval)
+        if (pendingPhoneRequests.isNotEmpty) ...[
+          const Text(
+            'Mobile Number Change Requests (Approval Needed)',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+          for (final req in pendingPhoneRequests)
+            Card(
+              color: const Color(0xFFFFFBEB),
+              child: ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: AppTheme.accent,
+                  child: Icon(Icons.phone_locked, color: Colors.white),
+                ),
+                title: Text('${req.memberName} (${req.uniqueId})'),
+                subtitle: Text(
+                  'Old: ${req.oldPhone}  →  New: ${req.newPhone}\nReason: ${req.reason}',
+                ),
+                isThreeLine: true,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Reject',
+                      icon: const Icon(Icons.close, color: AppTheme.danger),
+                      onPressed: () => state.reviewPhoneChangeRequest(
+                        requestId: req.id,
+                        approve: false,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Approve (OK)',
+                      icon: const Icon(Icons.check_circle,
+                          color: AppTheme.success),
+                      onPressed: () => state.reviewPhoneChangeRequest(
+                        requestId: req.id,
+                        approve: true,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          const SizedBox(height: 20),
+        ],
+
+        // Hostel-wise Breakdown
+        const Text(
+          'Hostel-wise Rent Status',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        if (state.hostels.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(20),
+              child: Text(
+                'No hostels added yet. Go to the Hostels tab to add your first homestay!',
+              ),
+            ),
+          )
+        else
+          for (final hostel in state.hostels) ...[
+            Builder(builder: (context) {
+              final hostelMembers = state.members
+                  .where((m) => m.hostelId == hostel.id)
+                  .toList();
+              int paidCount = 0;
+              int pendingCount = 0;
+              double hostelPending = 0;
+              for (final m in hostelMembers) {
+                final s = state.rentSummaryFor(m);
+                if (s.isFullyPaid) {
+                  paidCount++;
+                } else {
+                  pendingCount++;
+                  hostelPending += s.totalPendingAmount;
+                }
+              }
+
+              return Card(
+                margin: const EdgeInsets.only(bottom: 10),
+                child: ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: AppTheme.primary.withValues(alpha: 0.1),
+                    child: const Icon(Icons.home_work, color: AppTheme.primary),
+                  ),
+                  title: Text(hostel.name,
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: Text(
+                    '${hostel.location} • ${hostelMembers.length} Boys\nPaid: $paidCount  |  Pending: $pendingCount (₹${hostelPending.toStringAsFixed(0)})',
+                  ),
+                  isThreeLine: true,
+                ),
+              );
+            }),
+          ],
+      ],
+    );
+  }
+
+  Widget _kpiCard(String title, String value, IconData icon, Color color) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Icon(icon, color: color, size: 22),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  value,
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: color,
+                  ),
+                ),
+                Text(
+                  title,
+                  style: const TextStyle(
+                      fontSize: 12, color: AppTheme.textSecondary),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AdminHostelsMembersTab extends StatefulWidget {
+  const _AdminHostelsMembersTab();
+
+  @override
+  State<_AdminHostelsMembersTab> createState() =>
+      _AdminHostelsMembersTabState();
+}
+
+class _AdminHostelsMembersTabState extends State<_AdminHostelsMembersTab> {
+  String? _selectedHostelId;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final filteredMembers = _selectedHostelId == null
+        ? state.members
+        : state.members.where((m) => m.hostelId == _selectedHostelId).toList();
+
+    return Scaffold(
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text('Hostels / PGs',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              TextButton.icon(
+                onPressed: () => _showAddHostelDialog(context),
+                icon: const Icon(Icons.add_business),
+                label: const Text('Add Hostel'),
+              ),
+            ],
+          ),
+          SizedBox(
+            height: 44,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: const Text('All Hostels'),
+                    selected: _selectedHostelId == null,
+                    onSelected: (_) => setState(() => _selectedHostelId = null),
+                  ),
+                ),
+                for (final h in state.hostels)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(h.name),
+                      selected: _selectedHostelId == h.id,
+                      onSelected: (_) =>
+                          setState(() => _selectedHostelId = h.id),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Members (${filteredMembers.length})',
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.bold)),
+              ElevatedButton.icon(
+                onPressed: state.hostels.isEmpty
+                    ? null
+                    : () => _showAddMemberDialog(context),
+                icon: const Icon(Icons.person_add, size: 18),
+                label: const Text('Add Member + KYC'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          for (final m in filteredMembers) ...[
+            Builder(builder: (context) {
+              final summary = state.rentSummaryFor(m);
+              return Card(
+                margin: const EdgeInsets.only(bottom: 10),
+                child: ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: summary.isFullyPaid
+                        ? AppTheme.success.withValues(alpha: 0.15)
+                        : AppTheme.danger.withValues(alpha: 0.15),
+                    child: Text(
+                      m.name.isNotEmpty ? m.name[0].toUpperCase() : '?',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: summary.isFullyPaid
+                            ? AppTheme.success
+                            : AppTheme.danger,
+                      ),
+                    ),
+                  ),
+                  title: Text('${m.name} (${m.uniqueId})'),
+                  subtitle: Text(
+                    '${m.hostelName} • Room ${m.roomNumber} • ${m.phone}\nJoined: ${DateFormat('dd MMM yyyy').format(m.joinDate)} • ${summary.pendingMonths > 0 ? '${summary.pendingMonths} mo due (₹${summary.totalPendingAmount.toStringAsFixed(0)})' : 'Paid'}',
+                  ),
+                  isThreeLine: true,
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _showAdminMemberKycSheet(context, m),
+                ),
+              );
+            }),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showAddHostelDialog(BuildContext context) async {
+    final nameCtrl = TextEditingController();
+    final locCtrl = TextEditingController();
+    final roomsCtrl = TextEditingController(text: '10');
+    final rentCtrl = TextEditingController(text: '6000');
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Add New Hostel / Homestay'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameCtrl,
+              decoration: const InputDecoration(labelText: 'Hostel Name'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: locCtrl,
+              decoration: const InputDecoration(labelText: 'Location'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: roomsCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Total Rooms'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: rentCtrl,
+              keyboardType: TextInputType.number,
+              decoration:
+                  const InputDecoration(labelText: 'Default Monthly Rent (₹)'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              if (nameCtrl.text.trim().isEmpty) return;
+              await context.read<AppState>().addHostel(
+                    Hostel(
+                      id: const Uuid().v4(),
+                      name: nameCtrl.text.trim(),
+                      location: locCtrl.text.trim(),
+                      totalRooms: int.tryParse(roomsCtrl.text) ?? 10,
+                      defaultMonthlyRent: double.tryParse(rentCtrl.text) ?? 6000,
+                      createdAt: DateTime.now(),
+                    ),
+                  );
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+            child: const Text('Save Hostel'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showAddMemberDialog(BuildContext context) async {
+    final state = context.read<AppState>();
+    Hostel selectedHostel = state.hostels.first;
+    DateTime joinDate = DateTime.now();
+    final nameCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    final addressCtrl = TextEditingController();
+    final roomCtrl = TextEditingController(text: '101');
+    final rentCtrl = TextEditingController(
+        text: selectedHostel.defaultMonthlyRent.toStringAsFixed(0));
+    final aadhaarCtrl = TextEditingController();
+    final panCtrl = TextEditingController();
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => AlertDialog(
+          title: const Text('Add Member + KYC Proofs'),
+          content: SingleChildScrollView(
+            child: SizedBox(
+              width: 380,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<Hostel>(
+                    value: selectedHostel,
+                    decoration: const InputDecoration(labelText: 'Hostel'),
+                    items: state.hostels
+                        .map((h) => DropdownMenuItem(
+                              value: h,
+                              child: Text(h.name),
+                            ))
+                        .toList(),
+                    onChanged: (h) {
+                      if (h != null) {
+                        setState(() {
+                          selectedHostel = h;
+                          rentCtrl.text =
+                              h.defaultMonthlyRent.toStringAsFixed(0);
+                        });
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(labelText: 'Full Name'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: phoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    decoration:
+                        const InputDecoration(labelText: 'Mobile Number'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: addressCtrl,
+                    decoration: const InputDecoration(labelText: 'Address'),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: roomCtrl,
+                          decoration:
+                              const InputDecoration(labelText: 'Room No'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: rentCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration:
+                              const InputDecoration(labelText: 'Rent (₹)'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Join Date (Rent Anchor)'),
+                    subtitle: Text(DateFormat('dd MMM yyyy').format(joinDate)),
+                    trailing: const Icon(Icons.calendar_month),
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: ctx,
+                        initialDate: joinDate,
+                        firstDate: DateTime(2024),
+                        lastDate: DateTime(2028),
+                      );
+                      if (picked != null) setState(() => joinDate = picked);
+                    },
+                  ),
+                  const Divider(),
+                  TextField(
+                    controller: aadhaarCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Aadhaar Number (Admin Vault)',
+                      prefixIcon: Icon(Icons.badge_outlined),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: panCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'PAN Card Number (Admin Vault)',
+                      prefixIcon: Icon(Icons.credit_card),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                if (nameCtrl.text.trim().isEmpty ||
+                    phoneCtrl.text.trim().isEmpty) {
+                  return;
+                }
+                final uid = state.generateUniqueId(selectedHostel.name);
+                await state.addMember(
+                  Member(
+                    id: const Uuid().v4(),
+                    uniqueId: uid,
+                    name: nameCtrl.text.trim(),
+                    phone: phoneCtrl.text.trim(),
+                    address: addressCtrl.text.trim(),
+                    hostelId: selectedHostel.id,
+                    hostelName: selectedHostel.name,
+                    roomNumber: roomCtrl.text.trim(),
+                    joinDate: joinDate,
+                    monthlyRent: double.tryParse(rentCtrl.text) ?? 6000,
+                    aadhaarNumber: aadhaarCtrl.text.trim().isEmpty
+                        ? null
+                        : aadhaarCtrl.text.trim(),
+                    panNumber: panCtrl.text.trim().isEmpty
+                        ? null
+                        : panCtrl.text.trim(),
+                    aadhaarDocUrl: aadhaarCtrl.text.trim().isEmpty
+                        ? null
+                        : 'kyc://aadhaar/$uid',
+                    panDocUrl: panCtrl.text.trim().isEmpty
+                        ? null
+                        : 'kyc://pan/$uid',
+                  ),
+                );
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: const Text('Save Member'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showAdminMemberKycSheet(
+      BuildContext context, Member member) async {
+    final state = context.read<AppState>();
+    final aadhaarCtrl = TextEditingController(text: member.aadhaarNumber ?? '');
+    final panCtrl = TextEditingController(text: member.panNumber ?? '');
+    final roomCtrl = TextEditingController(text: member.roomNumber);
+    final rentCtrl =
+        TextEditingController(text: member.monthlyRent.toStringAsFixed(0));
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(
+            20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('${member.name} (${member.uniqueId})',
+                      style: const TextStyle(
+                          fontSize: 18, fontWeight: FontWeight.bold)),
+                  IconButton(
+                    tooltip: 'Delete Member',
+                    icon: const Icon(Icons.delete_forever,
+                        color: AppTheme.danger),
+                    onPressed: () async {
+                      await state.adminDeleteMember(member.id);
+                      if (ctx.mounted) Navigator.pop(ctx);
+                    },
+                  ),
+                ],
+              ),
+              Text('Phone: ${member.phone} • Address: ${member.address}'),
+              const SizedBox(height: 14),
+              const Text('Admin KYC Vault (View / Edit / Delete)',
+                  style: TextStyle(
+                      fontWeight: FontWeight.bold, color: AppTheme.accent)),
+              const SizedBox(height: 10),
+              TextField(
+                controller: aadhaarCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Aadhaar Number',
+                  suffixIcon: IconButton(
+                    icon: const Icon(Icons.clear),
+                    onPressed: () => aadhaarCtrl.clear(),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: panCtrl,
+                decoration: InputDecoration(
+                  labelText: 'PAN Number',
+                  suffixIcon: IconButton(
+                    icon: const Icon(Icons.clear),
+                    onPressed: () => panCtrl.clear(),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: roomCtrl,
+                      decoration: const InputDecoration(labelText: 'Room No'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: rentCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration:
+                          const InputDecoration(labelText: 'Monthly Rent (₹)'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () async {
+                    await state.adminUpdateMember(
+                      member.copyWith(
+                        aadhaarNumber: aadhaarCtrl.text.trim(),
+                        panNumber: panCtrl.text.trim(),
+                        roomNumber: roomCtrl.text.trim(),
+                        monthlyRent:
+                            double.tryParse(rentCtrl.text) ?? member.monthlyRent,
+                      ),
+                    );
+                    if (ctx.mounted) Navigator.pop(ctx);
+                  },
+                  child: const Text('Update Member & KYC'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AdminPaymentsTab extends StatelessWidget {
+  const _AdminPaymentsTab();
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final pendingMembers = state.members
+        .where((m) => state.rentSummaryFor(m).pendingMonths > 0)
+        .toList();
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text('Pending Dues (Multi-Month Included)',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        if (pendingMembers.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('All members are up to date on rent!'),
+            ),
+          )
+        else
+          for (final m in pendingMembers) ...[
+            Builder(builder: (context) {
+              final s = state.rentSummaryFor(m);
+              return Card(
+                margin: const EdgeInsets.only(bottom: 10),
+                child: ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: AppTheme.danger.withValues(alpha: 0.12),
+                    child: Text('${s.pendingMonths}m',
+                        style: const TextStyle(
+                            color: AppTheme.danger,
+                            fontWeight: FontWeight.bold)),
+                  ),
+                  title: Text('${m.name} (${m.hostelName})'),
+                  subtitle: Text(
+                    'Due: ₹${s.totalPendingAmount.toStringAsFixed(0)} (${s.pendingMonths} month(s))\nNext Cycle: ${DateFormat('dd MMM yyyy').format(s.nextDueDate)}',
+                  ),
+                  isThreeLine: true,
+                  trailing: TextButton(
+                    onPressed: () => state.recordPayment(
+                      member: m,
+                      cycleIndex: s.unpaidCycleIndices.first,
+                      gateway: 'Cash (Admin Marked)',
+                      transactionId:
+                          'cash_${DateTime.now().millisecondsSinceEpoch}',
+                    ),
+                    child: const Text('Mark 1 Mo Paid'),
+                  ),
+                ),
+              );
+            }),
+          ],
+        const SizedBox(height: 20),
+        const Text('Recent Payments',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        for (final p in state.payments)
+          Card(
+            margin: const EdgeInsets.only(bottom: 8),
+            child: ListTile(
+              leading: const Icon(Icons.check_circle, color: AppTheme.success),
+              title: Text('${p.memberName} • ₹${p.amount.toStringAsFixed(0)}'),
+              subtitle: Text('${p.cycleLabel}\n${p.gateway} • ${p.transactionId}'),
+              isThreeLine: true,
+              trailing: Text(DateFormat('dd MMM').format(p.paidAt)),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _AdminComplaintsTab extends StatelessWidget {
+  const _AdminComplaintsTab();
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text('Room Issues & Complaints',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        if (state.complaints.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(20),
+              child: Text('No complaints raised yet.'),
+            ),
+          )
+        else
+          for (final c in state.complaints)
+            Card(
+              margin: const EdgeInsets.only(bottom: 10),
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: c.status == ComplaintStatus.resolved
+                      ? AppTheme.success.withValues(alpha: 0.15)
+                      : AppTheme.warning.withValues(alpha: 0.15),
+                  child: Icon(
+                    Icons.build_outlined,
+                    color: c.status == ComplaintStatus.resolved
+                        ? AppTheme.success
+                        : AppTheme.warning,
+                  ),
+                ),
+                title: Text(c.title),
+                subtitle: Text(
+                  '${c.memberName} • ${c.hostelName} (Room ${c.roomNumber})\nStatus: ${c.status.name.toUpperCase()}',
+                ),
+                isThreeLine: true,
+                trailing: const Icon(Icons.chat_bubble_outline),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ComplaintChatScreen(
+                      complaintId: c.id,
+                      isAdmin: true,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+      ],
+    );
+  }
+}

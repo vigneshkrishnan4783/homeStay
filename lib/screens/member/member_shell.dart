@@ -1,0 +1,705 @@
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+import '../../core/theme/app_theme.dart';
+import '../../models/member_model.dart';
+import '../../models/phone_change_request_model.dart';
+import '../../services/app_state.dart';
+import '../../services/notification_service.dart';
+import '../../services/payment_service.dart';
+import '../shared/complaint_chat_screen.dart';
+
+class MemberShell extends StatefulWidget {
+  const MemberShell({super.key});
+
+  @override
+  State<MemberShell> createState() => _MemberShellState();
+}
+
+class _MemberShellState extends State<MemberShell> {
+  int _tabIndex = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final member = state.currentMember;
+    if (member == null) {
+      return const Scaffold(body: Center(child: Text('Session expired')));
+    }
+
+    final pages = [
+      _MemberHomeRentTab(member: member),
+      _MemberComplaintsTab(member: member),
+      _MemberProfileKycTab(member: member),
+    ];
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Hi, ${member.name}', style: const TextStyle(fontSize: 17)),
+            Text(
+              '${member.hostelName} • Room ${member.roomNumber} (${member.uniqueId})',
+              style: const TextStyle(fontSize: 11, color: Colors.white70),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Logout',
+            onPressed: state.logout,
+            icon: const Icon(Icons.logout),
+          ),
+        ],
+      ),
+      body: pages[_tabIndex],
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tabIndex,
+        onDestinationSelected: (i) => setState(() => _tabIndex = i),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            label: 'Rent & Pay',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.chat_outlined),
+            label: 'Room Issues',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.badge_outlined),
+            label: 'Profile & KYC',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MemberHomeRentTab extends StatelessWidget {
+  final Member member;
+  const _MemberHomeRentTab({required this.member});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final summary = state.rentSummaryFor(member);
+    final payments = state.paymentsForMember(member.id);
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        // Push Notification Permission Banner (Web + Android + iOS)
+        if (member.fcmToken == null)
+          Card(
+            color: AppTheme.accentLight,
+            child: ListTile(
+              leading: const Icon(Icons.notifications_active,
+                  color: AppTheme.accent),
+              title: const Text('Enable Rent Reminders',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: const Text(
+                  'Allow notifications once to get reminded 1 day before & on your rent due date.'),
+              trailing: ElevatedButton(
+                onPressed: () async {
+                  final token = await NotificationService.instance
+                      .requestPermissionAndGetToken(
+                    firebaseReady: state.firebaseReady,
+                  );
+                  if (token != null) {
+                    await state.saveMemberFcmToken(member.id, token);
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                              'Notifications enabled! Reminders will be sent automatically.'),
+                        ),
+                      );
+                    }
+                  }
+                },
+                child: const Text('Allow'),
+              ),
+            ),
+          ),
+        if (member.fcmToken != null)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: Row(
+              children: [
+                Icon(Icons.check_circle, color: AppTheme.success, size: 16),
+                SizedBox(width: 6),
+                Text('Rent Reminders Active (Web & Mobile)',
+                    style: TextStyle(fontSize: 12, color: AppTheme.success)),
+              ],
+            ),
+          ),
+
+        // Dynamic Rent Status Card
+        Card(
+          color: summary.isFullyPaid ? AppTheme.primary : const Color(0xFF7C2D12),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  summary.isFullyPaid
+                      ? 'RENT UP TO DATE'
+                      : summary.pendingMonths >= 2
+                          ? '${summary.pendingMonths} MONTHS RENT PENDING'
+                          : 'RENT DUE',
+                  style: const TextStyle(
+                    color: Colors.amber,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  summary.isFullyPaid
+                      ? '₹0 Due'
+                      : '₹${summary.totalPendingAmount.toStringAsFixed(0)}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 32,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  summary.reminderMessage,
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'Join Date: ${DateFormat('dd MMM yyyy').format(member.joinDate)}  •  Monthly Rent: ₹${member.monthlyRent.toStringAsFixed(0)}',
+                  style: const TextStyle(color: Colors.white60, fontSize: 12),
+                ),
+                if (!summary.isFullyPaid) ...[
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.accent,
+                          foregroundColor: Colors.white,
+                        ),
+                        onPressed: () async {
+                          final result = await PaymentService.startCheckout(
+                            context: context,
+                            amount: member.monthlyRent,
+                            memberName: member.name,
+                            phone: member.phone,
+                            description:
+                                'Rent for Cycle #${summary.unpaidCycleIndices.first}',
+                          );
+                          if (result.success) {
+                            await state.recordPayment(
+                              member: member,
+                              cycleIndex: summary.unpaidCycleIndices.first,
+                              gateway: result.gateway,
+                              transactionId: result.transactionId,
+                            );
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                      'Payment successful! Txn: ${result.transactionId}'),
+                                ),
+                              );
+                            }
+                          }
+                        },
+                        icon: const Icon(Icons.payment),
+                        label: Text(
+                            'Pay 1 Month (₹${member.monthlyRent.toStringAsFixed(0)})'),
+                      ),
+                      if (summary.pendingMonths > 1)
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            side: const BorderSide(color: Colors.white54),
+                          ),
+                          onPressed: () async {
+                            final result = await PaymentService.startCheckout(
+                              context: context,
+                              amount: summary.totalPendingAmount,
+                              memberName: member.name,
+                              phone: member.phone,
+                              description:
+                                  'All ${summary.pendingMonths} Pending Months Rent',
+                            );
+                            if (result.success) {
+                              for (final cycleIdx
+                                  in summary.unpaidCycleIndices) {
+                                await state.recordPayment(
+                                  member: member,
+                                  cycleIndex: cycleIdx,
+                                  gateway: result.gateway,
+                                  transactionId: result.transactionId,
+                                );
+                              }
+                            }
+                          },
+                          child: Text(
+                              'Pay All (${summary.pendingMonths} Mo: ₹${summary.totalPendingAmount.toStringAsFixed(0)})'),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+
+        const Text('Payment History',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        if (payments.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('No payments recorded yet.'),
+            ),
+          )
+        else
+          for (final p in payments)
+            Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                leading:
+                    const Icon(Icons.check_circle, color: AppTheme.success),
+                title: Text('₹${p.amount.toStringAsFixed(0)} • ${p.cycleLabel}'),
+                subtitle: Text('${p.gateway} • ${p.transactionId}'),
+                trailing: Text(DateFormat('dd MMM yyyy').format(p.paidAt)),
+              ),
+            ),
+      ],
+    );
+  }
+}
+
+class _MemberComplaintsTab extends StatelessWidget {
+  final Member member;
+  const _MemberComplaintsTab({required this.member});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final myComplaints =
+        state.complaints.where((c) => c.memberId == member.id).toList();
+
+    return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _showNewComplaintDialog(context, member),
+        icon: const Icon(Icons.add_comment),
+        label: const Text('Report Issue'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text('My Room Issues & Owner Replies',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 10),
+          if (myComplaints.isEmpty)
+            const Card(
+              child: Padding(
+                padding: EdgeInsets.all(20),
+                child: Text(
+                    'No room issues reported. Tap "Report Issue" if anything needs fixing!'),
+              ),
+            )
+          else
+            for (final c in myComplaints)
+              Card(
+                margin: const EdgeInsets.only(bottom: 10),
+                child: ListTile(
+                  leading: const Icon(Icons.build_circle_outlined,
+                      color: AppTheme.accent),
+                  title: Text(c.title),
+                  subtitle: Text(
+                      '${c.category} • Status: ${c.status.name.toUpperCase()}'),
+                  trailing: const Icon(Icons.chat_bubble_outline),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ComplaintChatScreen(
+                        complaintId: c.id,
+                        isAdmin: false,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showNewComplaintDialog(
+      BuildContext context, Member member) async {
+    String category = 'Water';
+    final titleCtrl = TextEditingController();
+    final msgCtrl = TextEditingController();
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => AlertDialog(
+          title: const Text('Report Room Issue'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                value: category,
+                decoration: const InputDecoration(labelText: 'Category'),
+                items: ['Water', 'Wi-Fi', 'Electricity', 'Cleaning', 'Other']
+                    .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setState(() => category = v);
+                },
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: titleCtrl,
+                decoration: const InputDecoration(labelText: 'Issue Title'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: msgCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                    labelText: 'Describe the issue for Owner'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                if (titleCtrl.text.trim().isEmpty) return;
+                await context.read<AppState>().createComplaint(
+                      member: member,
+                      category: category,
+                      title: titleCtrl.text.trim(),
+                      initialMessage: msgCtrl.text.trim().isEmpty
+                          ? titleCtrl.text.trim()
+                          : msgCtrl.text.trim(),
+                    );
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: const Text('Submit'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MemberProfileKycTab extends StatefulWidget {
+  final Member member;
+  const _MemberProfileKycTab({required this.member});
+
+  @override
+  State<_MemberProfileKycTab> createState() => _MemberProfileKycTabState();
+}
+
+class _MemberProfileKycTabState extends State<_MemberProfileKycTab> {
+  bool _revealIds = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final m = widget.member;
+    final myPhoneReqs = state.phoneRequests
+        .where((r) => r.memberId == m.id)
+        .toList();
+    final hasPendingPhoneReq =
+        myPhoneReqs.any((r) => r.status == RequestStatus.pending);
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        // Profile Header
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                GestureDetector(
+                  onTap: () async {
+                    final messenger = ScaffoldMessenger.of(context);
+                    final picker = ImagePicker();
+                    final img =
+                        await picker.pickImage(source: ImageSource.gallery);
+                    if (img != null && mounted) {
+                      await state.memberUpdateProfile(
+                        memberId: m.id,
+                        address: m.address,
+                        photoUrl: img.path,
+                      );
+                      messenger.showSnackBar(
+                        const SnackBar(content: Text('Profile photo updated!')),
+                      );
+                    }
+                  },
+                  child: Stack(
+                    children: [
+                      CircleAvatar(
+                        radius: 34,
+                        backgroundColor: AppTheme.primary,
+                        child: Text(
+                          m.name.isNotEmpty ? m.name[0].toUpperCase() : '?',
+                          style: const TextStyle(
+                              fontSize: 26, color: Colors.white),
+                        ),
+                      ),
+                      Positioned(
+                        bottom: 0,
+                        right: 0,
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: const BoxDecoration(
+                            color: AppTheme.accent,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.camera_alt,
+                              size: 14, color: Colors.white),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(m.name,
+                          style: const TextStyle(
+                              fontSize: 18, fontWeight: FontWeight.bold)),
+                      Text('ID: ${m.uniqueId} • Room ${m.roomNumber}',
+                          style:
+                              const TextStyle(color: AppTheme.textSecondary)),
+                      Text(m.hostelName,
+                          style: const TextStyle(
+                              color: AppTheme.accent,
+                              fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // Contact & Address (Editable Rules)
+        Card(
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.phone_android),
+                title: const Text('Mobile Number'),
+                subtitle: Text(
+                  hasPendingPhoneReq
+                      ? '${m.phone} (Change Pending Admin Approval)'
+                      : m.phone,
+                ),
+                trailing: TextButton(
+                  onPressed: hasPendingPhoneReq
+                      ? null
+                      : () => _showPhoneChangeDialog(context, m),
+                  child: Text(hasPendingPhoneReq ? 'Pending' : 'Request Edit'),
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.location_on_outlined),
+                title: const Text('Address'),
+                subtitle: Text(m.address),
+                trailing: TextButton(
+                  onPressed: () => _showEditAddressDialog(context, m),
+                  child: const Text('Edit'),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Hidden / Masked KYC ID Proofs (Read-Only for Member, Admin controls Edit/Delete)
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.verified_user, color: AppTheme.primary),
+                        SizedBox(width: 8),
+                        Text('My KYC ID Proofs',
+                            style: TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.bold)),
+                      ],
+                    ),
+                    TextButton.icon(
+                      onPressed: () =>
+                          setState(() => _revealIds = !_revealIds),
+                      icon: Icon(_revealIds
+                          ? Icons.visibility_off
+                          : Icons.visibility),
+                      label: Text(_revealIds ? 'Hide' : 'View ID'),
+                    ),
+                  ],
+                ),
+                const Text(
+                  'Secured & hidden by default. Only Admin can edit or delete KYC documents.',
+                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                ),
+                const SizedBox(height: 12),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.badge_outlined),
+                  title: const Text('Aadhaar Card'),
+                  subtitle: Text(
+                    m.aadhaarNumber == null
+                        ? 'Not uploaded'
+                        : (_revealIds ? m.aadhaarNumber! : m.maskedAadhaar),
+                  ),
+                  trailing: Icon(
+                    _revealIds ? Icons.lock_open : Icons.lock_outline,
+                    size: 18,
+                    color: Colors.grey,
+                  ),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.credit_card),
+                  title: const Text('PAN Card'),
+                  subtitle: Text(
+                    m.panNumber == null
+                        ? 'Not uploaded'
+                        : (_revealIds ? m.panNumber! : m.maskedPan),
+                  ),
+                  trailing: Icon(
+                    _revealIds ? Icons.lock_open : Icons.lock_outline,
+                    size: 18,
+                    color: Colors.grey,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showEditAddressDialog(
+      BuildContext context, Member member) async {
+    final ctrl = TextEditingController(text: member.address);
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Update Address'),
+        content: TextField(
+          controller: ctrl,
+          maxLines: 3,
+          decoration: const InputDecoration(labelText: 'New Address'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              await context.read<AppState>().memberUpdateProfile(
+                    memberId: member.id,
+                    address: ctrl.text.trim(),
+                  );
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showPhoneChangeDialog(
+      BuildContext context, Member member) async {
+    final phoneCtrl = TextEditingController();
+    final reasonCtrl = TextEditingController();
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Request Mobile Number Change'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'For security, your mobile number will only change after Admin approves this request.',
+              style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: phoneCtrl,
+              keyboardType: TextInputType.phone,
+              decoration:
+                  const InputDecoration(labelText: 'New Mobile Number'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: reasonCtrl,
+              decoration: const InputDecoration(labelText: 'Reason'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              if (phoneCtrl.text.trim().length < 10) return;
+              await context.read<AppState>().requestPhoneChange(
+                    member: member,
+                    newPhone: phoneCtrl.text.trim(),
+                    reason: reasonCtrl.text.trim(),
+                  );
+              if (ctx.mounted) {
+                Navigator.pop(ctx);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                        'Request sent to Admin! Number will update once approved.'),
+                  ),
+                );
+              }
+            },
+            child: const Text('Send Request'),
+          ),
+        ],
+      ),
+    );
+  }
+}
