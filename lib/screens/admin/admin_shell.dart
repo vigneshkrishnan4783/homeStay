@@ -48,7 +48,7 @@ class _AdminShellState extends State<AdminShell> {
           children: [
             Icon(Icons.apartment_rounded, color: AppTheme.accent),
             SizedBox(width: 10),
-            Text('Nakshatra Homestay • Admin'),
+            Text('Nakshatra PG • Admin'),
           ],
         ),
         actions: [

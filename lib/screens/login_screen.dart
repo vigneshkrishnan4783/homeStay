@@ -85,7 +85,7 @@ class _LoginScreenState extends State<LoginScreen>
                   ),
                   const SizedBox(height: 18),
                   const Text(
-                    'Nakshatra Homestay',
+                    'Nakshatra PG',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 26,

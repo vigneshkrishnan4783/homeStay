@@ -102,7 +102,7 @@ class PaymentService {
         'key': _razorpayKey,
         'amount': (amount * 100).round(),
         'currency': 'INR',
-        'name': 'Nakshatra Homestay',
+        'name': 'Nakshatra PG',
         'description': description,
         'prefill': {
           'name': memberName,
@@ -248,7 +248,7 @@ class PaymentService {
                       children: [
                         Text('Razorpay Checkout',
                             style: TextStyle(fontSize: 16)),
-                        Text('Test Mode • Nakshatra Homestay',
+                        Text('Test Mode • Nakshatra PG',
                             style:
                                 TextStyle(fontSize: 11, color: Colors.grey)),
                       ],
