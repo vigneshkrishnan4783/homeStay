@@ -131,7 +131,7 @@ class _MemberHomeRentTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        if (!m.isVerifiedByAdmin)
+        if (!member.isVerifiedByAdmin)
           const Card(
             color: Color(0xFFFEF3C7),
             margin: EdgeInsets.only(bottom: 12),
