@@ -64,6 +64,22 @@ class RentCalculator {
     final now = dateOnly(referenceDate ?? DateTime.now());
     final join = dateOnly(member.joinDate);
 
+    if (member.monthlyRent <= 0) {
+      final nextCycle = addMonthsClamped(join, 1);
+      return RentStatusSummary(
+        totalStartedCycles: 0,
+        unpaidCycleIndices: const [],
+        pendingMonths: 0,
+        totalPendingAmount: 0,
+        nextDueDate: nextCycle,
+        reminderDate: nextCycle.subtract(const Duration(days: 1)),
+        isReminderDay: false,
+        isDueToday: false,
+        isOverdue: false,
+        reminderMessage: 'Monthly rent will be assigned by Owner.',
+      );
+    }
+
     // Count how many monthly cycles have started since joinDate up to `now`
     int startedCycles = 0;
     while (!addMonthsClamped(join, startedCycles).isAfter(now)) {

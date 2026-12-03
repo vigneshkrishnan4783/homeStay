@@ -153,11 +153,13 @@ class _MemberHomeRentTab extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  summary.isFullyPaid
-                      ? 'RENT UP TO DATE'
-                      : summary.pendingMonths >= 2
-                          ? '${summary.pendingMonths} MONTHS RENT PENDING'
-                          : 'RENT DUE',
+                  member.monthlyRent <= 0
+                      ? 'RENT NOT ASSIGNED YET'
+                      : summary.isFullyPaid
+                          ? 'RENT UP TO DATE'
+                          : summary.pendingMonths >= 2
+                              ? '${summary.pendingMonths} MONTHS RENT PENDING'
+                              : 'RENT DUE',
                   style: const TextStyle(
                     color: Colors.amber,
                     fontSize: 12,
@@ -167,9 +169,11 @@ class _MemberHomeRentTab extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  summary.isFullyPaid
-                      ? '₹0 Due'
-                      : '₹${summary.totalPendingAmount.toStringAsFixed(0)}',
+                  member.monthlyRent <= 0
+                      ? 'Pending Owner Setup'
+                      : summary.isFullyPaid
+                          ? '₹0 Due'
+                          : '₹${summary.totalPendingAmount.toStringAsFixed(0)}',
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 32,

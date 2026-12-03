@@ -228,7 +228,7 @@ class _AdminOverviewTab extends StatelessWidget {
                 ),
                 title: Text('New Member in ${um.hostelName}!'),
                 subtitle: Text(
-                    '${um.name} (+91 ${um.phone})\nTap to inspect KYC or click Verify'),
+                    '${um.name} (+91 ${um.phone})\nRent: ${um.monthlyRent <= 0 ? 'Not Assigned' : '₹${um.monthlyRent.toStringAsFixed(0)}'} • Tap to assign rent & verify'),
                 isThreeLine: true,
                 onTap: () => Navigator.push(
                   context,
@@ -237,7 +237,45 @@ class _AdminOverviewTab extends StatelessWidget {
                 ),
                 trailing: ElevatedButton(
                   onPressed: () async {
-                    await state.verifyMemberByAdmin(um.id);
+                    if (um.monthlyRent <= 0) {
+                      final rentCtrl = TextEditingController();
+                      final assigned = await showDialog<double>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: Text('Assign Monthly Rent for ${um.name}'),
+                          content: TextField(
+                            controller: rentCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                                labelText: 'Monthly Rent (₹)'),
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx),
+                              child: const Text('Cancel'),
+                            ),
+                            ElevatedButton(
+                              onPressed: () {
+                                final val = double.tryParse(rentCtrl.text);
+                                if (val != null && val > 0) {
+                                  Navigator.pop(ctx, val);
+                                }
+                              },
+                              child: const Text('Assign & Verify'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (assigned == null) return;
+                      await state.adminUpdateMember(
+                        um.copyWith(
+                          monthlyRent: assigned,
+                          isVerifiedByAdmin: true,
+                        ),
+                      );
+                    } else {
+                      await state.verifyMemberByAdmin(um.id);
+                    }
                   },
                   child: const Text('Verify'),
                 ),

@@ -120,7 +120,7 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
       hostelName: _selectedHostel!.name,
       roomNumber: '-',
       joinDate: DateTime.now(),
-      monthlyRent: _selectedHostel!.defaultMonthlyRent,
+      monthlyRent: 0, // Assigned by Admin after registration
       photoUrl: _profilePhotoDataUrl,
       idProofType: _idProofType,
       idProofFrontUrl: _idFrontDataUrl,
