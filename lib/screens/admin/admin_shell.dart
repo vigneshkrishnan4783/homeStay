@@ -475,7 +475,25 @@ class _AdminOverviewTab extends StatelessWidget {
                     '${hostel.location} • ${hostelMembers.length} Boys\nPaid: $paidCount  |  Pending: $pendingCount (₹${hostelPending.toStringAsFixed(0)})',
                   ),
                   isThreeLine: true,
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Edit PG',
+                        icon: const Icon(Icons.edit_outlined,
+                            color: AppTheme.primary),
+                        onPressed: () =>
+                            _showEditHostelDialog(context, state, hostel),
+                      ),
+                      IconButton(
+                        tooltip: 'Delete PG',
+                        icon: const Icon(Icons.delete_outline,
+                            color: AppTheme.danger),
+                        onPressed: () =>
+                            _confirmDeleteHostel(context, state, hostel),
+                      ),
+                    ],
+                  ),
                   onTap: () => Navigator.push(
                     context,
                     MaterialPageRoute(
@@ -488,6 +506,88 @@ class _AdminOverviewTab extends StatelessWidget {
           ],
       ],
     );
+  }
+
+  Future<void> _showEditHostelDialog(
+      BuildContext context, AppState state, Hostel hostel) async {
+    final nameCtrl = TextEditingController(text: hostel.name);
+    final locCtrl = TextEditingController(text: hostel.location);
+    final rentCtrl = TextEditingController(
+        text: hostel.defaultMonthlyRent.toStringAsFixed(0));
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit PG / Hostel'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameCtrl,
+              decoration: const InputDecoration(labelText: 'PG / Hostel Name'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: locCtrl,
+              decoration: const InputDecoration(labelText: 'Area / Location'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: rentCtrl,
+              keyboardType: TextInputType.number,
+              decoration:
+                  const InputDecoration(labelText: 'Default Monthly Rent (₹)'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              if (nameCtrl.text.trim().isEmpty) return;
+              await state.updateHostel(
+                hostel.copyWith(
+                  name: nameCtrl.text.trim(),
+                  location: locCtrl.text.trim(),
+                  defaultMonthlyRent:
+                      double.tryParse(rentCtrl.text) ?? hostel.defaultMonthlyRent,
+                ),
+              );
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmDeleteHostel(
+      BuildContext context, AppState state, Hostel hostel) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete PG / Hostel?'),
+        content: Text('Are you sure you want to delete "${hostel.name}"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await state.deleteHostel(hostel.id);
+    }
   }
 
   Future<void> _showQuickAddHostelDialog(BuildContext context) async {
@@ -709,7 +809,25 @@ class _AdminHostelsMembersTabState extends State<_AdminHostelsMembersTab> {
                     '${m.hostelName} • Room ${m.roomNumber} • ${m.phone}\nJoined: ${DateFormat('dd MMM yyyy').format(m.joinDate)} • ${summary.pendingMonths > 0 ? '${summary.pendingMonths} mo due (₹${summary.totalPendingAmount.toStringAsFixed(0)})' : 'Paid'}',
                   ),
                   isThreeLine: true,
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Edit PG',
+                        icon: const Icon(Icons.edit_outlined,
+                            color: AppTheme.primary),
+                        onPressed: () =>
+                            _showEditHostelDialog(context, state, hostel),
+                      ),
+                      IconButton(
+                        tooltip: 'Delete PG',
+                        icon: const Icon(Icons.delete_outline,
+                            color: AppTheme.danger),
+                        onPressed: () =>
+                            _confirmDeleteHostel(context, state, hostel),
+                      ),
+                    ],
+                  ),
                   onTap: () => Navigator.push(
                     context,
                     MaterialPageRoute(

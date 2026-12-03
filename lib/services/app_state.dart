@@ -535,10 +535,29 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> updateHostel(Hostel updated) async {
+    final idx = _hostels.indexWhere((h) => h.id == updated.id);
+    if (idx == -1) return;
+    _hostels[idx] = updated;
+    await _saveToLocalCache();
+    if (_db != null) {
+      try {
+        await _db!
+            .collection('hostels')
+            .doc(updated.id)
+            .set(updated.toMap());
+      } catch (_) {}
+    }
+    notifyListeners();
+  }
+
   Future<void> deleteHostel(String hostelId) async {
     _hostels.removeWhere((h) => h.id == hostelId);
+    await _saveToLocalCache();
     if (_db != null) {
-      await _db!.collection('hostels').doc(hostelId).delete();
+      try {
+        await _db!.collection('hostels').doc(hostelId).delete();
+      } catch (_) {}
     }
     notifyListeners();
   }
