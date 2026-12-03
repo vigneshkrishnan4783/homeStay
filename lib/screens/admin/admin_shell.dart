@@ -809,25 +809,7 @@ class _AdminHostelsMembersTabState extends State<_AdminHostelsMembersTab> {
                     '${m.hostelName} • Room ${m.roomNumber} • ${m.phone}\nJoined: ${DateFormat('dd MMM yyyy').format(m.joinDate)} • ${summary.pendingMonths > 0 ? '${summary.pendingMonths} mo due (₹${summary.totalPendingAmount.toStringAsFixed(0)})' : 'Paid'}',
                   ),
                   isThreeLine: true,
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: 'Edit PG',
-                        icon: const Icon(Icons.edit_outlined,
-                            color: AppTheme.primary),
-                        onPressed: () =>
-                            _showEditHostelDialog(context, state, hostel),
-                      ),
-                      IconButton(
-                        tooltip: 'Delete PG',
-                        icon: const Icon(Icons.delete_outline,
-                            color: AppTheme.danger),
-                        onPressed: () =>
-                            _confirmDeleteHostel(context, state, hostel),
-                      ),
-                    ],
-                  ),
+                  trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.push(
                     context,
                     MaterialPageRoute(
