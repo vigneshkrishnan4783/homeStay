@@ -1,5 +1,5 @@
-import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:push/push.dart';
 import '../core/utils/rent_calculator.dart';
 import '../models/member_model.dart';
 import '../models/payment_model.dart';
@@ -32,42 +32,72 @@ class NotificationService {
 
   String? _cachedToken;
   bool _permissionGranted = false;
+  bool _listenersInitialized = false;
 
   bool get permissionGranted => _permissionGranted;
   String? get cachedToken => _cachedToken;
 
-  /// Requests notification permission once across Android, iOS, and Web,
-  /// and retrieves the FCM device/web push token.
+  void Function(String title, String body)? onForegroundNotification;
+
+  /// Initializes `push` (^3.3.3) listeners for foreground, background,
+  /// terminated tap, and token updates on Android / iOS.
+  void initializePushListeners({
+    void Function(String token)? onToken,
+  }) {
+    if (kIsWeb || _listenersInitialized) return;
+    _listenersInitialized = true;
+
+    Push.instance.addOnNewToken((token) {
+      _cachedToken = token;
+      debugPrint('Push registration token: $token');
+      onToken?.call(token);
+    });
+
+    Push.instance.addOnMessage((message) {
+      final title =
+          message.notification?.title?.toString() ?? 'StayDesk PG';
+      final body = message.notification?.body?.toString() ?? '';
+      debugPrint('Push foreground message: $title - $body');
+      onForegroundNotification?.call(title, body);
+    });
+
+    Push.instance.addOnBackgroundMessage((message) {
+      debugPrint(
+          'Push background message: ${message.notification?.title}');
+    });
+
+    Push.instance.addOnNotificationTap((data) {
+      debugPrint('Push notification tapped: $data');
+    });
+
+    Push.instance.notificationTapWhichLaunchedAppFromTerminated.then((data) {
+      if (data != null) {
+        debugPrint('Push launched app from terminated: $data');
+      }
+    });
+  }
+
+  /// Requests push notification permission using `push` (^3.3.3) on Android/iOS
+  /// and returns the device registration token.
   Future<String?> requestPermissionAndGetToken({
     required bool firebaseReady,
   }) async {
-    if (!firebaseReady) {
-      // Demo fallback token when Firebase keys are not yet pasted
+    if (kIsWeb) {
       _permissionGranted = true;
       _cachedToken ??=
-          'demo-fcm-${kIsWeb ? 'web' : 'mobile'}-${DateTime.now().millisecondsSinceEpoch}';
+          'web-session-${DateTime.now().millisecondsSinceEpoch}';
       return _cachedToken;
     }
 
     try {
-      final messaging = FirebaseMessaging.instance;
-      final settings = await messaging.requestPermission(
-        alert: true,
-        badge: true,
-        sound: true,
-        provisional: false,
-      );
-
-      _permissionGranted =
-          settings.authorizationStatus == AuthorizationStatus.authorized ||
-              settings.authorizationStatus == AuthorizationStatus.provisional;
-
+      initializePushListeners();
+      _permissionGranted = await Push.instance.requestPermission();
       if (_permissionGranted) {
-        _cachedToken = await messaging.getToken();
+        _cachedToken ??= await Push.instance.token;
       }
       return _cachedToken;
     } catch (e) {
-      debugPrint('Notification permission error: $e');
+      debugPrint('Push permission error: $e');
       return null;
     }
   }
@@ -97,7 +127,7 @@ class NotificationService {
           memberName: member.name,
           phone: member.phone,
           hostelName: member.hostelName,
-          title: 'Rent Due Tomorrow - Nakshatra Homestay',
+          title: 'Rent Due Tomorrow - StayDesk PG',
           body: summary.reminderMessage,
           triggeredAt: now,
           type: 'before_due',
@@ -108,7 +138,7 @@ class NotificationService {
           memberName: member.name,
           phone: member.phone,
           hostelName: member.hostelName,
-          title: 'Rent Due Today - Nakshatra Homestay',
+          title: 'Rent Due Today - StayDesk PG',
           body: summary.reminderMessage,
           triggeredAt: now,
           type: 'due_today',

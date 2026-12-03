@@ -11,6 +11,7 @@ import 'screens/member/member_shell.dart';
 import 'screens/super_admin/super_admin_shell.dart';
 import 'services/app_state.dart';
 import 'services/network_service.dart';
+import 'services/notification_service.dart';
 
 final GlobalKey<ScaffoldMessengerState> rootScaffoldMessengerKey =
     GlobalKey<ScaffoldMessengerState>();
@@ -83,6 +84,23 @@ Future<void> _bootServices(
     } catch (_) {}
   }
   await appState.initialize(firebaseInitialized: firebaseInitialized);
+  NotificationService.instance.onForegroundNotification = (title, body) {
+    rootScaffoldMessengerKey.currentState?.showSnackBar(
+      SnackBar(
+        backgroundColor: AppTheme.primary,
+        behavior: SnackBarBehavior.floating,
+        content: Text('$title: $body'),
+      ),
+    );
+  };
+  NotificationService.instance.initializePushListeners(
+    onToken: (token) {
+      final m = appState.currentMember;
+      if (m != null) {
+        appState.saveMemberFcmToken(m.id, token);
+      }
+    },
+  );
   networkService.startMonitoring();
 }
 
