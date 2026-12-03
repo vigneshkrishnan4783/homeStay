@@ -59,4 +59,21 @@ class WhatsAppService {
         'Reason for Delay: $delayReason';
     return openWhatsApp(phone: ownerPhone, message: msg);
   }
+
+  static Future<bool> sendPaymentConfirmation({
+    required String phone,
+    required String memberName,
+    required String hostelName,
+    required double amount,
+    required String transactionId,
+    required String cycleLabel,
+  }) {
+    final msg =
+        'Payment Confirmed - Nakshatra Homestay ✅\n'
+        'Member: $memberName ($hostelName)\n'
+        'Amount Paid: ₹${amount.toStringAsFixed(0)}\n'
+        'Cycle: $cycleLabel\n'
+        'Transaction ID: $transactionId';
+    return openWhatsApp(phone: phone, message: msg);
+  }
 }

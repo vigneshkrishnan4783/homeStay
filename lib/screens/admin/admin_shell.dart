@@ -548,7 +548,7 @@ class _AdminOverviewTab extends StatelessWidget {
   Future<void> _showQuickAddHostelDialog(BuildContext context) async {
     final nameCtrl = TextEditingController();
     final locCtrl = TextEditingController();
-    final rentCtrl = TextEditingController(text: '6000');
+    final rentCtrl = TextEditingController(text: '4000');
 
     await showDialog(
       context: context,
@@ -591,7 +591,7 @@ class _AdminOverviewTab extends StatelessWidget {
                       name: nameCtrl.text.trim(),
                       location: locCtrl.text.trim(),
                       totalRooms: 10,
-                      defaultMonthlyRent: double.tryParse(rentCtrl.text) ?? 6000,
+                      defaultMonthlyRent: double.tryParse(rentCtrl.text) ?? 4000,
                       createdAt: DateTime.now(),
                     ),
                   );
@@ -760,7 +760,7 @@ class _AdminHostelsMembersTabState extends State<_AdminHostelsMembersTab> {
     final nameCtrl = TextEditingController();
     final locCtrl = TextEditingController();
     final roomsCtrl = TextEditingController(text: '10');
-    final rentCtrl = TextEditingController(text: '6000');
+    final rentCtrl = TextEditingController(text: '4000');
 
     await showDialog(
       context: context,
@@ -807,7 +807,7 @@ class _AdminHostelsMembersTabState extends State<_AdminHostelsMembersTab> {
                       name: nameCtrl.text.trim(),
                       location: locCtrl.text.trim(),
                       totalRooms: int.tryParse(roomsCtrl.text) ?? 10,
-                      defaultMonthlyRent: double.tryParse(rentCtrl.text) ?? 6000,
+                      defaultMonthlyRent: double.tryParse(rentCtrl.text) ?? 4000,
                       createdAt: DateTime.now(),
                     ),
                   );
@@ -960,7 +960,7 @@ class _AdminHostelsMembersTabState extends State<_AdminHostelsMembersTab> {
                     hostelName: selectedHostel.name,
                     roomNumber: roomCtrl.text.trim(),
                     joinDate: joinDate,
-                    monthlyRent: double.tryParse(rentCtrl.text) ?? 6000,
+                    monthlyRent: double.tryParse(rentCtrl.text) ?? 4000,
                     aadhaarNumber: aadhaarCtrl.text.trim().isEmpty
                         ? null
                         : aadhaarCtrl.text.trim(),

@@ -232,7 +232,7 @@ class _MemberHomeRentTab extends StatelessWidget {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  'Join Date: ${DateFormat('dd MMM yyyy').format(member.joinDate)}  •  Monthly Rent: ₹${member.monthlyRent.toStringAsFixed(0)}',
+                  'Join Date: ${DateFormat('dd MMM yyyy').format(member.joinDate)}',
                   style: const TextStyle(color: Colors.white60, fontSize: 12),
                 ),
                 if (!summary.isFullyPaid) ...[
@@ -256,17 +256,56 @@ class _MemberHomeRentTab extends StatelessWidget {
                                 'Rent for Cycle #${summary.unpaidCycleIndices.first}',
                           );
                           if (result.success) {
+                            final cycleIdx = summary.unpaidCycleIndices.first;
                             await state.recordPayment(
                               member: member,
-                              cycleIndex: summary.unpaidCycleIndices.first,
+                              cycleIndex: cycleIdx,
                               gateway: result.gateway,
                               transactionId: result.transactionId,
                             );
                             if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
+                              await showDialog(
+                                context: context,
+                                builder: (ctx) => AlertDialog(
+                                  title: const Row(
+                                    children: [
+                                      Icon(Icons.check_circle,
+                                          color: AppTheme.success),
+                                      SizedBox(width: 8),
+                                      Text('Payment Confirmed'),
+                                    ],
+                                  ),
                                   content: Text(
-                                      'Payment successful! Txn: ${result.transactionId}'),
+                                    'Amount: ₹${member.monthlyRent.toStringAsFixed(0)}\n'
+                                    'Hostel: ${member.hostelName}\n'
+                                    'Txn ID: ${result.transactionId}\n\n'
+                                    'Your rent payment has been recorded.',
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(ctx),
+                                      child: const Text('Close'),
+                                    ),
+                                    ElevatedButton.icon(
+                                      onPressed: () async {
+                                        await WhatsAppService
+                                            .sendPaymentConfirmation(
+                                          phone: state.ownerWhatsAppPhone
+                                                  .isNotEmpty
+                                              ? state.ownerWhatsAppPhone
+                                              : member.phone,
+                                          memberName: member.name,
+                                          hostelName: member.hostelName,
+                                          amount: member.monthlyRent,
+                                          transactionId: result.transactionId,
+                                          cycleLabel: 'Cycle #$cycleIdx',
+                                        );
+                                        if (ctx.mounted) Navigator.pop(ctx);
+                                      },
+                                      icon: const Icon(Icons.chat, size: 16),
+                                      label: const Text('Send Receipt'),
+                                    ),
+                                  ],
                                 ),
                               );
                             }

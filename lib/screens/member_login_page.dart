@@ -10,6 +10,7 @@ import '../models/hostel_model.dart';
 import '../models/member_model.dart';
 import '../services/app_state.dart';
 import '../services/otp_service.dart';
+import '../services/whatsapp_service.dart';
 
 enum _MemberAuthMode { login, register, forgotPassword }
 
@@ -560,6 +561,16 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
                 ? 'Resend OTP'
                 : 'Resend OTP (${_secondsLeft}s)'),
           ),
+          if (_regOtpResult?.fallbackCode != null)
+            TextButton.icon(
+              onPressed: () => WhatsAppService.openWhatsApp(
+                phone: _phoneCtrl.text.trim(),
+                message:
+                    'Nakshatra Homestay OTP: ${_regOtpResult!.fallbackCode}',
+              ),
+              icon: const Icon(Icons.chat, size: 16),
+              label: const Text('Open OTP in WhatsApp'),
+            ),
         ],
       );
     }
