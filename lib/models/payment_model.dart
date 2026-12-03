@@ -1,5 +1,6 @@
 class RentPayment {
   final String id;
+  final String businessId;
   final String memberId;
   final String memberName;
   final String hostelId;
@@ -15,6 +16,7 @@ class RentPayment {
 
   const RentPayment({
     required this.id,
+    this.businessId = '',
     required this.memberId,
     required this.memberName,
     required this.hostelId,
@@ -30,6 +32,7 @@ class RentPayment {
   factory RentPayment.fromMap(String id, Map<String, dynamic> map) {
     return RentPayment(
       id: id,
+      businessId: map['businessId'] as String? ?? '',
       memberId: map['memberId'] as String? ?? '',
       memberName: map['memberName'] as String? ?? '',
       hostelId: map['hostelId'] as String? ?? '',
@@ -46,6 +49,7 @@ class RentPayment {
 
   Map<String, dynamic> toMap() {
     return {
+      'businessId': businessId,
       'memberId': memberId,
       'memberName': memberName,
       'hostelId': hostelId,

@@ -92,6 +92,18 @@ service cloud.firestore {
       }
     }
 
+    // Multi-tenant PG Businesses & Platform Support Requests
+    match /businesses/{businessId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update, delete: if isAdmin();
+    }
+
+    match /support_requests/{requestId} {
+      allow read, create: if isSignedIn();
+      allow update, delete: if isAdmin();
+    }
+
     // Notification logs / reminders
     match /reminders/{reminderId} {
       allow read: if isAdmin() || (

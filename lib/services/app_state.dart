@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import '../core/utils/rent_calculator.dart';
 import '../firebase_options.dart';
+import '../models/business_model.dart';
 import '../models/complaint_model.dart';
 import '../models/hostel_expense_model.dart';
 import '../models/hostel_model.dart';
@@ -14,7 +16,7 @@ import '../models/payment_model.dart';
 import '../models/phone_change_request_model.dart';
 import 'notification_service.dart';
 
-enum UserRole { none, admin, member }
+enum UserRole { none, admin, member, superAdmin }
 
 class HostelMonthlyProfit {
   final Hostel hostel;
@@ -38,11 +40,28 @@ class HostelMonthlyProfit {
 class AppState extends ChangeNotifier {
   final _uuid = const Uuid();
 
+  // Platform Company Info (shown under Powered by in Owner Upgrade/Support)
+  static const String platformCompanyName = 'Z2H Innovations';
+  static const String platformSupportEmail = 'support@z2hinnovations.com';
+  static const String superAdminSecret = 'Z2H@Super2026';
+
   bool _firebaseReady = false;
   bool get firebaseReady => _firebaseReady;
 
   UserRole _role = UserRole.none;
   UserRole get role => _role;
+
+  String? _currentBusinessId;
+  String? get currentBusinessId => _currentBusinessId;
+
+  BusinessTenant? get currentBusiness {
+    if (_currentBusinessId == null) return null;
+    try {
+      return _businesses.firstWhere((b) => b.id == _currentBusinessId);
+    } catch (_) {
+      return null;
+    }
+  }
 
   String? _loggedInMemberId;
   Member? get currentMember {
@@ -54,17 +73,6 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  String _ownerWhatsAppPhone = '';
-  String get ownerWhatsAppPhone => _ownerWhatsAppPhone;
-
-  Future<void> setOwnerWhatsAppPhone(String phone) async {
-    _ownerWhatsAppPhone = phone.trim();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('owner_whatsapp_phone', _ownerWhatsAppPhone);
-    notifyListeners();
-  }
-
-  /// Optional simulated date for testing/demoing 1-day-before & due-date reminders.
   DateTime? _simulatedDate;
   DateTime get effectiveDate => _simulatedDate ?? DateTime.now();
   bool get isSimulatingDate => _simulatedDate != null;
@@ -74,6 +82,8 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  final List<BusinessTenant> _businesses = [];
+  final List<PlatformSupportRequest> _supportRequests = [];
   final List<Map<String, dynamic>> _admins = [];
   final List<Hostel> _hostels = [];
   final List<Member> _members = [];
@@ -83,19 +93,91 @@ class AppState extends ChangeNotifier {
   final List<HostelExpense> _expenses = [];
   final List<ReminderAlert> _triggeredReminders = [];
 
-  List<Map<String, dynamic>> get admins => List.unmodifiable(_admins);
-  List<Hostel> get hostels => List.unmodifiable(_hostels);
-  List<Member> get members => List.unmodifiable(_members);
-  List<RentPayment> get payments => List.unmodifiable(_payments);
-  List<PhoneChangeRequest> get phoneRequests =>
-      List.unmodifiable(_phoneRequests);
-  List<Complaint> get complaints => List.unmodifiable(_complaints);
-  List<HostelExpense> get expenses => List.unmodifiable(_expenses);
+  // Super-Admin global getters
+  List<BusinessTenant> get allBusinesses => List.unmodifiable(_businesses);
+  List<PlatformSupportRequest> get supportRequests =>
+      List.unmodifiable(_supportRequests);
+  List<Member> get allPlatformMembers => List.unmodifiable(_members);
+  double get totalPlatformRevenue => _businesses.fold<double>(
+      0, (total, b) => total + b.totalPaidToPlatform);
+
+  // Tenant-scoped getters (isolated per PG Business!)
+  List<Hostel> get hostels => List.unmodifiable(
+        _currentBusinessId == null
+            ? _hostels
+            : _hostels
+                .where((h) => h.businessId == _currentBusinessId)
+                .toList(),
+      );
+
+  List<Member> get members => List.unmodifiable(
+        _currentBusinessId == null
+            ? _members
+            : _members
+                .where((m) => m.businessId == _currentBusinessId)
+                .toList(),
+      );
+
+  List<RentPayment> get payments => List.unmodifiable(
+        _currentBusinessId == null
+            ? _payments
+            : _payments
+                .where((p) => p.businessId == _currentBusinessId)
+                .toList(),
+      );
+
+  List<PhoneChangeRequest> get phoneRequests => List.unmodifiable(
+        _currentBusinessId == null
+            ? _phoneRequests
+            : _phoneRequests
+                .where((r) => r.businessId == _currentBusinessId)
+                .toList(),
+      );
+
+  List<Complaint> get complaints => List.unmodifiable(
+        _currentBusinessId == null
+            ? _complaints
+            : _complaints
+                .where((c) => c.businessId == _currentBusinessId)
+                .toList(),
+      );
+
+  List<HostelExpense> get expenses => List.unmodifiable(
+        _currentBusinessId == null
+            ? _expenses
+            : _expenses
+                .where((e) => e.businessId == _currentBusinessId)
+                .toList(),
+      );
+
   List<ReminderAlert> get triggeredReminders =>
       List.unmodifiable(_triggeredReminders);
 
+  /// Free plan allows up to 15 active members per PG Business.
+  bool get canAddMoreMembers {
+    final biz = currentBusiness;
+    if (biz == null) return true;
+    return members.length < biz.memberLimit;
+  }
+
+  bool get showAdsForCurrentTenant {
+    final biz = currentBusiness;
+    if (biz == null) return true;
+    return biz.adsEnabled;
+  }
+
   FirebaseFirestore? get _db =>
       _firebaseReady ? FirebaseFirestore.instance : null;
+
+  String _ownerWhatsAppPhone = '';
+  String get ownerWhatsAppPhone => _ownerWhatsAppPhone;
+
+  Future<void> setOwnerWhatsAppPhone(String phone) async {
+    _ownerWhatsAppPhone = phone.trim();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('owner_whatsapp_phone', _ownerWhatsAppPhone);
+    notifyListeners();
+  }
 
   Future<void> restoreSessionImmediately() async {
     await _loadFromLocalCache();
@@ -113,102 +195,28 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _saveToLocalCache() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('cache_admins', jsonEncode(_admins));
-      await prefs.setString(
-        'cache_hostels',
-        jsonEncode(_hostels.map((e) => {'id': e.id, ...e.toMap()}).toList()),
-      );
-      await prefs.setString(
-        'cache_members',
-        jsonEncode(_members.map((e) => {'id': e.id, ...e.toMap()}).toList()),
-      );
-      await prefs.setString(
-        'cache_payments',
-        jsonEncode(_payments.map((e) => {'id': e.id, ...e.toMap()}).toList()),
-      );
-      await prefs.setString(
-        'cache_phone_reqs',
-        jsonEncode(
-            _phoneRequests.map((e) => {'id': e.id, ...e.toMap()}).toList()),
-      );
-      await prefs.setString(
-        'cache_expenses',
-        jsonEncode(_expenses.map((e) => {'id': e.id, ...e.toMap()}).toList()),
-      );
-    } catch (e) {
-      debugPrint('Local cache save error: $e');
-    }
-  }
-
-  Future<void> _loadFromLocalCache() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final aStr = prefs.getString('cache_admins');
-      if (aStr != null && _admins.isEmpty) {
-        final list = jsonDecode(aStr) as List;
-        _admins.addAll(list.map((e) => Map<String, dynamic>.from(e)));
-      }
-      final hStr = prefs.getString('cache_hostels');
-      if (hStr != null && _hostels.isEmpty) {
-        final list = jsonDecode(hStr) as List;
-        _hostels.addAll(list.map((e) =>
-            Hostel.fromMap(e['id'] as String, Map<String, dynamic>.from(e))));
-      }
-      final mStr = prefs.getString('cache_members');
-      if (mStr != null && _members.isEmpty) {
-        final list = jsonDecode(mStr) as List;
-        _members.addAll(list.map((e) =>
-            Member.fromMap(e['id'] as String, Map<String, dynamic>.from(e))));
-      }
-      final pStr = prefs.getString('cache_payments');
-      if (pStr != null && _payments.isEmpty) {
-        final list = jsonDecode(pStr) as List;
-        _payments.addAll(list.map((e) => RentPayment.fromMap(
-            e['id'] as String, Map<String, dynamic>.from(e))));
-      }
-      final rStr = prefs.getString('cache_phone_reqs');
-      if (rStr != null && _phoneRequests.isEmpty) {
-        final list = jsonDecode(rStr) as List;
-        _phoneRequests.addAll(list.map((e) => PhoneChangeRequest.fromMap(
-            e['id'] as String, Map<String, dynamic>.from(e))));
-      }
-      final eStr = prefs.getString('cache_expenses');
-      if (eStr != null && _expenses.isEmpty) {
-        final list = jsonDecode(eStr) as List;
-        _expenses.addAll(list.map((e) => HostelExpense.fromMap(
-            e['id'] as String, Map<String, dynamic>.from(e))));
-      }
-      _ownerWhatsAppPhone = prefs.getString('owner_whatsapp_phone') ?? '';
-
-      // Restore login session across browser refresh
-      final savedRole = prefs.getString('session_role');
-      final savedMemberId = prefs.getString('session_member_id');
-      final savedMemberJson = prefs.getString('session_member_json');
-      if (savedRole == 'admin') {
-        _role = UserRole.admin;
-      } else if (savedRole == 'member' && savedMemberId != null) {
-        if (!_members.any((m) => m.id == savedMemberId) &&
-            savedMemberJson != null) {
-          final map = Map<String, dynamic>.from(jsonDecode(savedMemberJson));
-          _members.add(Member.fromMap(savedMemberId, map));
-        }
-        if (_members.any((m) => m.id == savedMemberId)) {
-          _role = UserRole.member;
-          _loggedInMemberId = savedMemberId;
-        }
-      }
-    } catch (e) {
-      debugPrint('Local cache load error: $e');
-    }
-  }
-
   Future<void> _loadFromFirestore() async {
     final db = _db;
     if (db == null) return;
     try {
+      final bSnap = await db
+          .collection('businesses')
+          .get()
+          .timeout(const Duration(seconds: 4));
+      _businesses
+        ..clear()
+        ..addAll(
+            bSnap.docs.map((d) => BusinessTenant.fromMap(d.id, d.data())));
+
+      final srSnap = await db
+          .collection('support_requests')
+          .get()
+          .timeout(const Duration(seconds: 4));
+      _supportRequests
+        ..clear()
+        ..addAll(srSnap.docs
+            .map((d) => PlatformSupportRequest.fromMap(d.id, d.data())));
+
       final aSnap = await db
           .collection('admins')
           .get()
@@ -266,44 +274,215 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  // ---------------- AUTH ----------------
+  Future<void> _saveToLocalCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        'cache_businesses',
+        jsonEncode(_businesses.map((e) => {'id': e.id, ...e.toMap()}).toList()),
+      );
+      await prefs.setString(
+        'cache_support_reqs',
+        jsonEncode(
+            _supportRequests.map((e) => {'id': e.id, ...e.toMap()}).toList()),
+      );
+      await prefs.setString('cache_admins', jsonEncode(_admins));
+      await prefs.setString(
+        'cache_hostels',
+        jsonEncode(_hostels.map((e) => {'id': e.id, ...e.toMap()}).toList()),
+      );
+      await prefs.setString(
+        'cache_members',
+        jsonEncode(_members.map((e) => {'id': e.id, ...e.toMap()}).toList()),
+      );
+      await prefs.setString(
+        'cache_payments',
+        jsonEncode(_payments.map((e) => {'id': e.id, ...e.toMap()}).toList()),
+      );
+      await prefs.setString(
+        'cache_phone_reqs',
+        jsonEncode(
+            _phoneRequests.map((e) => {'id': e.id, ...e.toMap()}).toList()),
+      );
+      await prefs.setString(
+        'cache_expenses',
+        jsonEncode(_expenses.map((e) => {'id': e.id, ...e.toMap()}).toList()),
+      );
+    } catch (e) {
+      debugPrint('Local cache save error: $e');
+    }
+  }
 
-  static const String staticOwnerPassword = r'admin@123';
+  Future<void> _loadFromLocalCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final bStr = prefs.getString('cache_businesses');
+      if (bStr != null && _businesses.isEmpty) {
+        final list = jsonDecode(bStr) as List;
+        _businesses.addAll(list.map((e) => BusinessTenant.fromMap(
+            e['id'] as String, Map<String, dynamic>.from(e))));
+      }
+      final srStr = prefs.getString('cache_support_reqs');
+      if (srStr != null && _supportRequests.isEmpty) {
+        final list = jsonDecode(srStr) as List;
+        _supportRequests.addAll(list.map((e) => PlatformSupportRequest.fromMap(
+            e['id'] as String, Map<String, dynamic>.from(e))));
+      }
+      final aStr = prefs.getString('cache_admins');
+      if (aStr != null && _admins.isEmpty) {
+        final list = jsonDecode(aStr) as List;
+        _admins.addAll(list.map((e) => Map<String, dynamic>.from(e)));
+      }
+      final hStr = prefs.getString('cache_hostels');
+      if (hStr != null && _hostels.isEmpty) {
+        final list = jsonDecode(hStr) as List;
+        _hostels.addAll(list.map((e) =>
+            Hostel.fromMap(e['id'] as String, Map<String, dynamic>.from(e))));
+      }
+      final mStr = prefs.getString('cache_members');
+      if (mStr != null && _members.isEmpty) {
+        final list = jsonDecode(mStr) as List;
+        _members.addAll(list.map((e) =>
+            Member.fromMap(e['id'] as String, Map<String, dynamic>.from(e))));
+      }
+      final pStr = prefs.getString('cache_payments');
+      if (pStr != null && _payments.isEmpty) {
+        final list = jsonDecode(pStr) as List;
+        _payments.addAll(list.map((e) => RentPayment.fromMap(
+            e['id'] as String, Map<String, dynamic>.from(e))));
+      }
+      final rStr = prefs.getString('cache_phone_reqs');
+      if (rStr != null && _phoneRequests.isEmpty) {
+        final list = jsonDecode(rStr) as List;
+        _phoneRequests.addAll(list.map((e) => PhoneChangeRequest.fromMap(
+            e['id'] as String, Map<String, dynamic>.from(e))));
+      }
+      final eStr = prefs.getString('cache_expenses');
+      if (eStr != null && _expenses.isEmpty) {
+        final list = jsonDecode(eStr) as List;
+        _expenses.addAll(list.map((e) => HostelExpense.fromMap(
+            e['id'] as String, Map<String, dynamic>.from(e))));
+      }
+      _ownerWhatsAppPhone = prefs.getString('owner_whatsapp_phone') ?? '';
 
-  Future<bool> loginAdminWithStaticPassword(String password) async {
-    final trimmed = password.trim();
-    if (_admins.isNotEmpty) {
-      final matched = _admins.any((a) => a['password'] == trimmed);
-      if (!matched) return false;
-    } else {
-      if (trimmed != staticOwnerPassword) return false;
-      // Bootstrap initial admin document into Firestore DB so future changes live in DB
-      final doc = {
-        'id': 'primary_owner',
-        'name': 'Owner',
-        'password': trimmed,
-        'createdAt': DateTime.now().toIso8601String(),
-      };
-      _admins.add(doc);
-      await _saveToLocalCache();
-      if (_db != null) {
+      // Restore login session across browser/app refresh
+      final savedRole = prefs.getString('session_role');
+      final savedBizId = prefs.getString('session_business_id');
+      final savedMemberId = prefs.getString('session_member_id');
+      final savedMemberJson = prefs.getString('session_member_json');
+
+      if (savedRole == 'superAdmin') {
+        _role = UserRole.superAdmin;
+      } else if (savedRole == 'admin') {
+        _role = UserRole.admin;
+        _currentBusinessId = savedBizId;
+      } else if (savedRole == 'member' && savedMemberId != null) {
+        if (!_members.any((m) => m.id == savedMemberId) &&
+            savedMemberJson != null) {
+          final map = Map<String, dynamic>.from(jsonDecode(savedMemberJson));
+          _members.add(Member.fromMap(savedMemberId, map));
+        }
         try {
-          await _db!.collection('admins').doc('primary_owner').set(doc);
+          final m = _members.firstWhere((m) => m.id == savedMemberId);
+          _role = UserRole.member;
+          _loggedInMemberId = savedMemberId;
+          _currentBusinessId = m.businessId.isNotEmpty ? m.businessId : savedBizId;
         } catch (_) {}
       }
+    } catch (e) {
+      debugPrint('Local cache load error: $e');
     }
-    if (_firebaseReady) {
+  }
+
+  // ---------------- AUTH & MULTI-TENANT ONBOARDING ----------------
+
+  String _generateJoinCode(String businessName) {
+    final clean = businessName.replaceAll(RegExp(r'[^A-Za-z]'), '').toUpperCase();
+    final prefix = clean.length >= 3 ? clean.substring(0, 3) : 'PG';
+    final num = 1000 + Random().nextInt(9000);
+    return '$prefix-$num';
+  }
+
+  Future<BusinessTenant?> registerBusinessOwner({
+    required String businessName,
+    required String ownerName,
+    required String phone,
+    required String password,
+    String? licenseDocUrl,
+  }) async {
+    final cleanPhone = phone.trim();
+    if (_businesses.any((b) => b.ownerPhone == cleanPhone)) {
+      return null;
+    }
+    final biz = BusinessTenant(
+      id: _uuid.v4(),
+      businessName: businessName.trim(),
+      ownerName: ownerName.trim(),
+      ownerPhone: cleanPhone,
+      ownerPassword: password.trim(),
+      joinCode: _generateJoinCode(businessName),
+      licenseDocUrl: licenseDocUrl,
+      plan: SubscriptionPlan.free,
+      createdAt: DateTime.now(),
+    );
+    _businesses.add(biz);
+    await _saveToLocalCache();
+    if (_db != null) {
       try {
-        if (FirebaseAuth.instance.currentUser == null) {
-          await FirebaseAuth.instance.signInAnonymously();
-        }
+        await _db!.collection('businesses').doc(biz.id).set(biz.toMap());
       } catch (_) {}
     }
+
     _role = UserRole.admin;
+    _currentBusinessId = biz.id;
     _loggedInMemberId = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('session_role', 'admin');
+    await prefs.setString('session_business_id', biz.id);
     await prefs.remove('session_member_id');
+    notifyListeners();
+    return biz;
+  }
+
+  Future<bool> loginBusinessOwner({
+    required String phone,
+    required String password,
+  }) async {
+    final cleanPhone = phone.trim();
+    try {
+      final biz = _businesses.firstWhere(
+        (b) => b.ownerPhone == cleanPhone && b.ownerPassword == password.trim(),
+      );
+      _role = UserRole.admin;
+      _currentBusinessId = biz.id;
+      _loggedInMemberId = null;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('session_role', 'admin');
+      await prefs.setString('session_business_id', biz.id);
+      await prefs.remove('session_member_id');
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  BusinessTenant? findBusinessByJoinCode(String code) {
+    final q = code.trim().toUpperCase();
+    try {
+      return _businesses.firstWhere((b) => b.joinCode.toUpperCase() == q);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> loginSuperAdmin(String secret) async {
+    if (secret.trim() != superAdminSecret) return false;
+    _role = UserRole.superAdmin;
+    _currentBusinessId = null;
+    _loggedInMemberId = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('session_role', 'superAdmin');
     notifyListeners();
     return true;
   }
@@ -311,119 +490,39 @@ class AppState extends ChangeNotifier {
   Future<void> updateAdminPasswordInDb(String newPassword) async {
     final trimmed = newPassword.trim();
     if (trimmed.isEmpty) return;
-    if (_admins.isEmpty) {
-      _admins.add({
-        'id': 'primary_owner',
-        'name': 'Owner',
-        'password': trimmed,
-        'updatedAt': DateTime.now().toIso8601String(),
-      });
-    } else {
-      _admins[0]['password'] = trimmed;
-      _admins[0]['updatedAt'] = DateTime.now().toIso8601String();
-    }
-    await _saveToLocalCache();
-    if (_db != null) {
-      try {
-        final docId = _admins[0]['id'] as String? ?? 'primary_owner';
-        await _db!
-            .collection('admins')
-            .doc(docId)
-            .set(_admins[0], SetOptions(merge: true));
-      } catch (_) {}
-    }
-    notifyListeners();
-  }
-
-  Future<bool> registerAdmin({
-    required String name,
-    required String phone,
-    required String password,
-  }) async {
-    final cleanPhone = phone.trim();
-    if (_admins.any((a) => a['phone'] == cleanPhone)) {
-      return false;
-    }
-    final admin = {
-      'id': _uuid.v4(),
-      'name': name.trim(),
-      'phone': cleanPhone,
-      'password': password,
-      'createdAt': DateTime.now().toIso8601String(),
-    };
-    _admins.add(admin);
-    await _saveToLocalCache();
-    if (_db != null) {
-      try {
-        await _db!
-            .collection('admins')
-            .doc(admin['id'] as String)
-            .set(admin);
-      } catch (_) {}
-    }
-    _role = UserRole.admin;
-    _loggedInMemberId = null;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('session_role', 'admin');
-    await prefs.remove('session_member_id');
-    notifyListeners();
-    return true;
-  }
-
-  Future<bool> loginAdmin({
-    required String phone,
-    required String password,
-  }) async {
-    final cleanPhone = phone.trim();
-    final match = _admins.any(
-      (a) => a['phone'] == cleanPhone && a['password'] == password,
-    );
-    if (!match) return false;
-    if (_firebaseReady) {
-      try {
-        if (FirebaseAuth.instance.currentUser == null) {
-          await FirebaseAuth.instance.signInAnonymously();
+    if (_currentBusinessId != null) {
+      final idx = _businesses.indexWhere((b) => b.id == _currentBusinessId);
+      if (idx != -1) {
+        _businesses[idx] = _businesses[idx].copyWith(ownerPassword: trimmed);
+        await _saveToLocalCache();
+        if (_db != null) {
+          try {
+            await _db!
+                .collection('businesses')
+                .doc(_currentBusinessId)
+                .update({'ownerPassword': trimmed});
+          } catch (_) {}
         }
-      } catch (_) {}
-    }
-    _role = UserRole.admin;
-    _loggedInMemberId = null;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('session_role', 'admin');
-    await prefs.remove('session_member_id');
-    notifyListeners();
-    return true;
-  }
-
-  Future<bool> resetAdminPassword({
-    required String phone,
-    required String newPassword,
-  }) async {
-    final idx = _admins.indexWhere((a) => a['phone'] == phone.trim());
-    if (idx == -1) return false;
-    _admins[idx]['password'] = newPassword;
-    await _saveToLocalCache();
-    if (_db != null) {
-      try {
-        await _db!
-            .collection('admins')
-            .doc(_admins[idx]['id'] as String)
-            .update({'password': newPassword});
-      } catch (_) {}
+      }
     }
     notifyListeners();
-    return true;
   }
 
   Future<Member?> loginAsMember(String phoneOrUniqueId,
-      {String? password}) async {
+      {String? password, String? joinCode}) async {
     final query = phoneOrUniqueId.trim().toLowerCase();
     try {
-      final match = _members.firstWhere(
-        (m) =>
-            m.phone.toLowerCase() == query ||
-            m.uniqueId.toLowerCase() == query,
-      );
+      final match = _members.firstWhere((m) {
+        final idMatch = m.phone.toLowerCase() == query ||
+            m.uniqueId.toLowerCase() == query;
+        if (!idMatch) return false;
+        if (joinCode != null && joinCode.trim().isNotEmpty) {
+          final biz = findBusinessByJoinCode(joinCode);
+          if (biz == null || m.businessId != biz.id) return false;
+        }
+        return true;
+      });
+
       if (password != null &&
           match.password.isNotEmpty &&
           match.password != password) {
@@ -438,9 +537,11 @@ class AppState extends ChangeNotifier {
       }
       _role = UserRole.member;
       _loggedInMemberId = match.id;
+      _currentBusinessId = match.businessId;
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('session_role', 'member');
       await prefs.setString('session_member_id', match.id);
+      await prefs.setString('session_business_id', match.businessId);
       await prefs.setString(
         'session_member_json',
         jsonEncode({'id': match.id, ...match.toMap()}),
@@ -452,25 +553,275 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<bool> resetMemberPassword({
-    required String phone,
-    required String newPassword,
+  Future<void> logout() async {
+    _role = UserRole.none;
+    _currentBusinessId = null;
+    _loggedInMemberId = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('session_role');
+    await prefs.remove('session_business_id');
+    await prefs.remove('session_member_id');
+    await prefs.remove('session_member_json');
+    notifyListeners();
+  }
+
+  // ---------------- PLATFORM SUBSCRIPTIONS & SUPPORT ----------------
+
+  Future<void> submitSupportRequest({
+    required String requestedPlan,
+    required String message,
   }) async {
-    final idx = _members.indexWhere((m) => m.phone.trim() == phone.trim());
-    if (idx == -1) return false;
-    final updated = _members[idx].copyWith(password: newPassword);
-    _members[idx] = updated;
+    final biz = currentBusiness;
+    if (biz == null) return;
+    final req = PlatformSupportRequest(
+      id: _uuid.v4(),
+      businessId: biz.id,
+      businessName: biz.businessName,
+      ownerName: biz.ownerName,
+      ownerPhone: biz.ownerPhone,
+      requestedPlan: requestedPlan,
+      message: message.trim(),
+      createdAt: DateTime.now(),
+    );
+    _supportRequests.insert(0, req);
     await _saveToLocalCache();
     if (_db != null) {
       try {
         await _db!
-            .collection('members')
-            .doc(updated.id)
-            .update({'password': newPassword});
+            .collection('support_requests')
+            .doc(req.id)
+            .set(req.toMap());
       } catch (_) {}
     }
     notifyListeners();
-    return true;
+  }
+
+  Future<void> updateBusinessPlan({
+    required String businessId,
+    required SubscriptionPlan plan,
+    required double amountPaid,
+  }) async {
+    final idx = _businesses.indexWhere((b) => b.id == businessId);
+    if (idx == -1) return;
+    final b = _businesses[idx];
+    final days = plan == SubscriptionPlan.proAdFreeSixMonth ? 180 : 30;
+    final updated = b.copyWith(
+      plan: plan,
+      totalPaidToPlatform: b.totalPaidToPlatform + amountPaid,
+      subscriptionExpiresAt: DateTime.now().add(Duration(days: days)),
+    );
+    _businesses[idx] = updated;
+    await _saveToLocalCache();
+    if (_db != null) {
+      try {
+        await _db!
+            .collection('businesses')
+            .doc(businessId)
+            .set(updated.toMap());
+      } catch (_) {}
+    }
+    notifyListeners();
+  }
+
+  Future<void> resolveSupportRequest(String requestId) async {
+    final idx = _supportRequests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return;
+    final old = _supportRequests[idx];
+    final updated = PlatformSupportRequest(
+      id: old.id,
+      businessId: old.businessId,
+      businessName: old.businessName,
+      ownerName: old.ownerName,
+      ownerPhone: old.ownerPhone,
+      requestedPlan: old.requestedPlan,
+      message: old.message,
+      status: 'approved',
+      createdAt: old.createdAt,
+    );
+    _supportRequests[idx] = updated;
+    await _saveToLocalCache();
+    if (_db != null) {
+      try {
+        await _db!
+            .collection('support_requests')
+            .doc(requestId)
+            .update({'status': 'approved'});
+      } catch (_) {}
+    }
+    notifyListeners();
+  }
+
+  // ---------------- HOSTELS ----------------
+
+  Future<void> addHostel(Hostel hostel) async {
+    final scoped = Hostel(
+      id: hostel.id,
+      businessId: hostel.businessId.isNotEmpty
+          ? hostel.businessId
+          : (_currentBusinessId ?? ''),
+      name: hostel.name,
+      location: hostel.location,
+      totalRooms: hostel.totalRooms,
+      defaultMonthlyRent: hostel.defaultMonthlyRent,
+      createdAt: hostel.createdAt,
+    );
+    _hostels.add(scoped);
+    await _saveToLocalCache();
+    if (_db != null) {
+      try {
+        await _db!.collection('hostels').doc(scoped.id).set(scoped.toMap());
+      } catch (_) {}
+    }
+    notifyListeners();
+  }
+
+  Future<void> updateHostel(Hostel updated) async {
+    final idx = _hostels.indexWhere((h) => h.id == updated.id);
+    if (idx == -1) return;
+    _hostels[idx] = updated;
+    await _saveToLocalCache();
+    if (_db != null) {
+      try {
+        await _db!
+            .collection('hostels')
+            .doc(updated.id)
+            .set(updated.toMap());
+      } catch (_) {}
+    }
+    notifyListeners();
+  }
+
+  Future<void> deleteHostel(String hostelId) async {
+    _hostels.removeWhere((h) => h.id == hostelId);
+    await _saveToLocalCache();
+    if (_db != null) {
+      try {
+        await _db!.collection('hostels').doc(hostelId).delete();
+      } catch (_) {}
+    }
+    notifyListeners();
+  }
+
+  // ---------------- MEMBERS & KYC ----------------
+
+  String generateUniqueId(String hostelName) {
+    final clean = hostelName.replaceAll(RegExp(r'[^A-Za-z]'), '').toUpperCase();
+    final prefix = clean.length >= 3 ? clean.substring(0, 3) : 'PG';
+    final num = (members.length + 1).toString().padLeft(3, '0');
+    return '$prefix-$num';
+  }
+
+  Future<void> addMember(Member member) async {
+    final scoped = Member(
+      id: member.id,
+      businessId: member.businessId.isNotEmpty
+          ? member.businessId
+          : (_currentBusinessId ?? ''),
+      uniqueId: member.uniqueId,
+      name: member.name,
+      phone: member.phone,
+      password: member.password,
+      address: member.address,
+      stayReason: member.stayReason,
+      hostelId: member.hostelId,
+      hostelName: member.hostelName,
+      roomNumber: member.roomNumber,
+      joinDate: member.joinDate,
+      monthlyRent: member.monthlyRent,
+      photoUrl: member.photoUrl,
+      idProofType: member.idProofType,
+      idProofNumber: member.idProofNumber,
+      idProofFrontUrl: member.idProofFrontUrl,
+      idProofBackUrl: member.idProofBackUrl,
+      aadhaarNumber: member.aadhaarNumber,
+      aadhaarDocUrl: member.aadhaarDocUrl,
+      panNumber: member.panNumber,
+      panDocUrl: member.panDocUrl,
+      fcmToken: member.fcmToken,
+      authUid: member.authUid,
+      isActive: member.isActive,
+      isVerifiedByAdmin: member.isVerifiedByAdmin,
+      delayReason: member.delayReason,
+      delayUpdatedAt: member.delayUpdatedAt,
+      manualPendingMonths: member.manualPendingMonths,
+      manualPendingAmount: member.manualPendingAmount,
+    );
+    _members.add(scoped);
+    await _saveToLocalCache();
+    if (_db != null) {
+      try {
+        await _db!.collection('members').doc(scoped.id).set(scoped.toMap());
+      } catch (_) {}
+    }
+    notifyListeners();
+  }
+
+  Future<void> adminUpdateMember(Member updated) async {
+    final idx = _members.indexWhere((m) => m.id == updated.id);
+    if (idx != -1) {
+      _members[idx] = updated;
+      await _saveToLocalCache();
+      if (_db != null) {
+        try {
+          await _db!
+              .collection('members')
+              .doc(updated.id)
+              .set(updated.toMap());
+        } catch (_) {}
+      }
+      notifyListeners();
+    }
+  }
+
+  Future<void> adminDeleteMember(String memberId) async {
+    _members.removeWhere((m) => m.id == memberId);
+    await _saveToLocalCache();
+    if (_db != null) {
+      try {
+        await _db!.collection('members').doc(memberId).delete();
+      } catch (_) {}
+    }
+    notifyListeners();
+  }
+
+  Future<void> memberUpdateProfile({
+    required String memberId,
+    required String address,
+    String? photoUrl,
+  }) async {
+    final idx = _members.indexWhere((m) => m.id == memberId);
+    if (idx == -1) return;
+    final updated = _members[idx].copyWith(
+      address: address,
+      photoUrl: photoUrl ?? _members[idx].photoUrl,
+    );
+    _members[idx] = updated;
+    await _saveToLocalCache();
+    if (_db != null) {
+      try {
+        await _db!.collection('members').doc(memberId).update({
+          'address': address,
+          if (photoUrl != null) 'photoUrl': photoUrl,
+          'updatedAt': DateTime.now().toIso8601String(),
+        });
+      } catch (_) {}
+    }
+    notifyListeners();
+  }
+
+  Future<void> saveMemberFcmToken(String memberId, String token) async {
+    final idx = _members.indexWhere((m) => m.id == memberId);
+    if (idx == -1) return;
+    _members[idx] = _members[idx].copyWith(fcmToken: token);
+    if (_db != null) {
+      try {
+        await _db!
+            .collection('members')
+            .doc(memberId)
+            .update({'fcmToken': token});
+      } catch (_) {}
+    }
+    notifyListeners();
   }
 
   Future<void> verifyMemberByAdmin(String memberId) async {
@@ -512,131 +863,6 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> logout() async {
-    _role = UserRole.none;
-    _loggedInMemberId = null;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('session_role');
-    await prefs.remove('session_member_id');
-    await prefs.remove('session_member_json');
-    notifyListeners();
-  }
-
-  // ---------------- HOSTELS ----------------
-
-  Future<void> addHostel(Hostel hostel) async {
-    _hostels.add(hostel);
-    await _saveToLocalCache();
-    if (_db != null) {
-      try {
-        await _db!.collection('hostels').doc(hostel.id).set(hostel.toMap());
-      } catch (_) {}
-    }
-    notifyListeners();
-  }
-
-  Future<void> updateHostel(Hostel updated) async {
-    final idx = _hostels.indexWhere((h) => h.id == updated.id);
-    if (idx == -1) return;
-    _hostels[idx] = updated;
-    await _saveToLocalCache();
-    if (_db != null) {
-      try {
-        await _db!
-            .collection('hostels')
-            .doc(updated.id)
-            .set(updated.toMap());
-      } catch (_) {}
-    }
-    notifyListeners();
-  }
-
-  Future<void> deleteHostel(String hostelId) async {
-    _hostels.removeWhere((h) => h.id == hostelId);
-    await _saveToLocalCache();
-    if (_db != null) {
-      try {
-        await _db!.collection('hostels').doc(hostelId).delete();
-      } catch (_) {}
-    }
-    notifyListeners();
-  }
-
-  // ---------------- MEMBERS & KYC ----------------
-
-  String generateUniqueId(String hostelName) {
-    final clean = hostelName.replaceAll(RegExp(r'[^A-Za-z]'), '').toUpperCase();
-    final prefix = clean.length >= 3 ? clean.substring(0, 3) : 'NHS';
-    final num = (_members.length + 1).toString().padLeft(3, '0');
-    return 'NH-$prefix-$num';
-  }
-
-  Future<void> addMember(Member member) async {
-    _members.add(member);
-    await _saveToLocalCache();
-    if (_db != null) {
-      try {
-        await _db!.collection('members').doc(member.id).set(member.toMap());
-      } catch (_) {}
-    }
-    notifyListeners();
-  }
-
-  /// Admin-only full update (including KYC ID proofs, rent, room, etc.)
-  Future<void> adminUpdateMember(Member updated) async {
-    final idx = _members.indexWhere((m) => m.id == updated.id);
-    if (idx != -1) {
-      _members[idx] = updated;
-      if (_db != null) {
-        await _db!.collection('members').doc(updated.id).set(updated.toMap());
-      }
-      notifyListeners();
-    }
-  }
-
-  /// Admin-only delete member or KYC document
-  Future<void> adminDeleteMember(String memberId) async {
-    _members.removeWhere((m) => m.id == memberId);
-    if (_db != null) {
-      await _db!.collection('members').doc(memberId).delete();
-    }
-    notifyListeners();
-  }
-
-  /// Member-only safe profile update: ONLY Address & PhotoUrl allowed.
-  /// Phone number & ID proofs CANNOT be modified here.
-  Future<void> memberUpdateProfile({
-    required String memberId,
-    required String address,
-    String? photoUrl,
-  }) async {
-    final idx = _members.indexWhere((m) => m.id == memberId);
-    if (idx == -1) return;
-    final updated = _members[idx].copyWith(
-      address: address,
-      photoUrl: photoUrl ?? _members[idx].photoUrl,
-    );
-    _members[idx] = updated;
-    if (_db != null) {
-      await _db!.collection('members').doc(memberId).update({
-        'address': address,
-        if (photoUrl != null) 'photoUrl': photoUrl,
-        'updatedAt': DateTime.now().toIso8601String(),
-      });
-    }
-    notifyListeners();
-  }
-
-  Future<void> saveMemberFcmToken(String memberId, String token) async {
-    final idx = _members.indexWhere((m) => m.id == memberId);
-    if (idx == -1) return;
-    _members[idx] = _members[idx].copyWith(fcmToken: token);
-    if (_db != null) {
-      await _db!.collection('members').doc(memberId).update({'fcmToken': token});
-    }
-    notifyListeners();
-  }
-
   // ---------------- PHONE CHANGE REQUESTS ----------------
 
   Future<void> requestPhoneChange({
@@ -646,6 +872,7 @@ class AppState extends ChangeNotifier {
   }) async {
     final req = PhoneChangeRequest(
       id: _uuid.v4(),
+      businessId: member.businessId,
       memberId: member.id,
       memberName: member.name,
       uniqueId: member.uniqueId,
@@ -656,11 +883,14 @@ class AppState extends ChangeNotifier {
       requestedAt: DateTime.now(),
     );
     _phoneRequests.insert(0, req);
+    await _saveToLocalCache();
     if (_db != null) {
-      await _db!
-          .collection('phone_change_requests')
-          .doc(req.id)
-          .set(req.toMap());
+      try {
+        await _db!
+            .collection('phone_change_requests')
+            .doc(req.id)
+            .set(req.toMap());
+      } catch (_) {}
     }
     notifyListeners();
   }
@@ -683,19 +913,23 @@ class AppState extends ChangeNotifier {
       if (mIdx != -1) {
         _members[mIdx] = _members[mIdx].copyWith(phone: req.newPhone);
         if (_db != null) {
-          await _db!
-              .collection('members')
-              .doc(req.memberId)
-              .update({'phone': req.newPhone});
+          try {
+            await _db!
+                .collection('members')
+                .doc(req.memberId)
+                .update({'phone': req.newPhone});
+          } catch (_) {}
         }
       }
     }
-
+    await _saveToLocalCache();
     if (_db != null) {
-      await _db!
-          .collection('phone_change_requests')
-          .doc(requestId)
-          .update(updatedReq.toMap());
+      try {
+        await _db!
+            .collection('phone_change_requests')
+            .doc(requestId)
+            .update(updatedReq.toMap());
+      } catch (_) {}
     }
     notifyListeners();
   }
@@ -723,6 +957,7 @@ class AppState extends ChangeNotifier {
   }) async {
     final payment = RentPayment(
       id: _uuid.v4(),
+      businessId: member.businessId,
       memberId: member.id,
       memberName: member.name,
       hostelId: member.hostelId,
@@ -750,6 +985,7 @@ class AppState extends ChangeNotifier {
     final p = _payments[idx];
     _payments[idx] = RentPayment(
       id: p.id,
+      businessId: p.businessId,
       memberId: p.memberId,
       memberName: p.memberName,
       hostelId: p.hostelId,
@@ -784,7 +1020,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ---------------- COMPLAINTS (WHATSAPP-STYLE CHAT) ----------------
+  // ---------------- COMPLAINTS ----------------
 
   Future<void> createComplaint({
     required Member member,
@@ -802,6 +1038,7 @@ class AppState extends ChangeNotifier {
     );
     final complaint = Complaint(
       id: _uuid.v4(),
+      businessId: member.businessId,
       memberId: member.id,
       memberName: member.name,
       hostelId: member.hostelId,
@@ -816,9 +1053,11 @@ class AppState extends ChangeNotifier {
     );
     _complaints.insert(0, complaint);
     if (_db != null) {
-      final ref = _db!.collection('complaints').doc(complaint.id);
-      await ref.set(complaint.toMap());
-      await ref.collection('messages').doc(msg.id).set(msg.toMap());
+      try {
+        final ref = _db!.collection('complaints').doc(complaint.id);
+        await ref.set(complaint.toMap());
+        await ref.collection('messages').doc(msg.id).set(msg.toMap());
+      } catch (_) {}
     }
     notifyListeners();
   }
@@ -853,12 +1092,14 @@ class AppState extends ChangeNotifier {
     );
 
     if (_db != null) {
-      final ref = _db!.collection('complaints').doc(complaintId);
-      await ref.update({
-        'status': nextStatus.name,
-        'updatedAt': now.toIso8601String(),
-      });
-      await ref.collection('messages').doc(msg.id).set(msg.toMap());
+      try {
+        final ref = _db!.collection('complaints').doc(complaintId);
+        await ref.update({
+          'status': nextStatus.name,
+          'updatedAt': now.toIso8601String(),
+        });
+        await ref.collection('messages').doc(msg.id).set(msg.toMap());
+      } catch (_) {}
     }
     notifyListeners();
   }
@@ -870,10 +1111,12 @@ class AppState extends ChangeNotifier {
     final now = DateTime.now();
     _complaints[idx] = _complaints[idx].copyWith(status: status, updatedAt: now);
     if (_db != null) {
-      await _db!.collection('complaints').doc(complaintId).update({
-        'status': status.name,
-        'updatedAt': now.toIso8601String(),
-      });
+      try {
+        await _db!.collection('complaints').doc(complaintId).update({
+          'status': status.name,
+          'updatedAt': now.toIso8601String(),
+        });
+      } catch (_) {}
     }
     notifyListeners();
   }
@@ -888,6 +1131,7 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       return HostelExpense(
         id: '${hostelId}_$monthKey',
+        businessId: _currentBusinessId ?? '',
         hostelId: hostelId,
         monthKey: monthKey,
         updatedAt: DateTime.now(),
@@ -917,14 +1161,15 @@ class AppState extends ChangeNotifier {
   }
 
   HostelMonthlyProfit monthlyProfitFor(Hostel hostel, String monthKey) {
-    final memberCount =
-        _members.where((m) => m.hostelId == hostel.id && m.isActive).length;
-    final rentCollected = _payments
+    final memberCount = members
+        .where((m) => m.hostelId == hostel.id && m.isActive)
+        .length;
+    final rentCollected = payments
         .where((p) =>
             p.hostelId == hostel.id &&
             '${p.paidAt.year}-${p.paidAt.month.toString().padLeft(2, '0')}' ==
                 monthKey)
-        .fold<double>(0, (sum, p) => sum + p.amount);
+        .fold<double>(0, (total, p) => total + p.amount);
     final exp = expenseFor(hostel.id, monthKey);
     return HostelMonthlyProfit(
       hostel: hostel,
@@ -939,8 +1184,8 @@ class AppState extends ChangeNotifier {
 
   List<ReminderAlert> runDueReminderCheck() {
     final alerts = NotificationService.instance.evaluateDueReminders(
-      members: _members,
-      allPayments: _payments,
+      members: members,
+      allPayments: payments,
       referenceDate: effectiveDate,
     );
     _triggeredReminders

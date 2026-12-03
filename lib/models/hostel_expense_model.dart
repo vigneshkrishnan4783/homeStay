@@ -1,5 +1,6 @@
 class HostelExpense {
   final String id;
+  final String businessId;
   final String hostelId;
   final String monthKey; // 'yyyy-MM' e.g. '2026-12'
   final double waterBill;
@@ -11,6 +12,7 @@ class HostelExpense {
 
   const HostelExpense({
     required this.id,
+    this.businessId = '',
     required this.hostelId,
     required this.monthKey,
     this.waterBill = 0,
@@ -27,6 +29,7 @@ class HostelExpense {
   factory HostelExpense.fromMap(String id, Map<String, dynamic> map) {
     return HostelExpense(
       id: id,
+      businessId: map['businessId'] as String? ?? '',
       hostelId: map['hostelId'] as String? ?? '',
       monthKey: map['monthKey'] as String? ?? '',
       waterBill: (map['waterBill'] as num?)?.toDouble() ?? 0,
@@ -41,6 +44,7 @@ class HostelExpense {
 
   Map<String, dynamic> toMap() {
     return {
+      'businessId': businessId,
       'hostelId': hostelId,
       'monthKey': monthKey,
       'waterBill': waterBill,

@@ -2,6 +2,7 @@ enum RequestStatus { pending, approved, rejected }
 
 class PhoneChangeRequest {
   final String id;
+  final String businessId;
   final String memberId;
   final String memberName;
   final String uniqueId;
@@ -14,6 +15,7 @@ class PhoneChangeRequest {
 
   const PhoneChangeRequest({
     required this.id,
+    this.businessId = '',
     required this.memberId,
     required this.memberName,
     required this.uniqueId,
@@ -29,6 +31,7 @@ class PhoneChangeRequest {
     final statusStr = map['status'] as String? ?? 'pending';
     return PhoneChangeRequest(
       id: id,
+      businessId: map['businessId'] as String? ?? '',
       memberId: map['memberId'] as String? ?? '',
       memberName: map['memberName'] as String? ?? '',
       uniqueId: map['uniqueId'] as String? ?? '',
@@ -47,6 +50,7 @@ class PhoneChangeRequest {
 
   Map<String, dynamic> toMap() {
     return {
+      'businessId': businessId,
       'memberId': memberId,
       'memberName': memberName,
       'uniqueId': uniqueId,
@@ -65,6 +69,7 @@ class PhoneChangeRequest {
   }) {
     return PhoneChangeRequest(
       id: id,
+      businessId: businessId,
       memberId: memberId,
       memberName: memberName,
       uniqueId: uniqueId,

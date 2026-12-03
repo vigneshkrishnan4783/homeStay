@@ -1,5 +1,6 @@
 class Hostel {
   final String id;
+  final String businessId;
   final String name;
   final String location;
   final int totalRooms;
@@ -8,6 +9,7 @@ class Hostel {
 
   const Hostel({
     required this.id,
+    this.businessId = '',
     required this.name,
     required this.location,
     required this.totalRooms,
@@ -18,6 +20,7 @@ class Hostel {
   factory Hostel.fromMap(String id, Map<String, dynamic> map) {
     return Hostel(
       id: id,
+      businessId: map['businessId'] as String? ?? '',
       name: map['name'] as String? ?? '',
       location: map['location'] as String? ?? '',
       totalRooms: (map['totalRooms'] as num?)?.toInt() ?? 0,
@@ -29,6 +32,7 @@ class Hostel {
 
   Map<String, dynamic> toMap() {
     return {
+      'businessId': businessId,
       'name': name,
       'location': location,
       'totalRooms': totalRooms,
@@ -45,6 +49,7 @@ class Hostel {
   }) {
     return Hostel(
       id: id,
+      businessId: businessId,
       name: name ?? this.name,
       location: location ?? this.location,
       totalRooms: totalRooms ?? this.totalRooms,

@@ -11,6 +11,7 @@ import '../../services/network_service.dart';
 import '../../services/notification_service.dart';
 import '../../services/payment_service.dart';
 import '../../services/whatsapp_service.dart';
+import '../../widgets/ad_banner_widget.dart';
 import '../shared/complaint_chat_screen.dart';
 import 'member_chatbot_sheet.dart';
 
@@ -111,7 +112,12 @@ class _MemberShellState extends State<MemberShell> {
           ),
         ],
       ),
-      body: pages[_tabIndex],
+      body: Column(
+        children: [
+          Expanded(child: pages[_tabIndex]),
+          const AdBannerWidget(),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tabIndex,
         onDestinationSelected: (i) => setState(() => _tabIndex = i),

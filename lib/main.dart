@@ -1,11 +1,14 @@
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:provider/provider.dart';
 import 'core/theme/app_theme.dart';
 import 'firebase_options.dart';
 import 'screens/admin/admin_shell.dart';
 import 'screens/login_screen.dart';
 import 'screens/member/member_shell.dart';
+import 'screens/super_admin/super_admin_shell.dart';
 import 'services/app_state.dart';
 import 'services/network_service.dart';
 
@@ -74,6 +77,11 @@ Future<void> _bootServices(
       debugPrint('Firebase init error: $e');
     }
   }
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    try {
+      await MobileAds.instance.initialize();
+    } catch (_) {}
+  }
   await appState.initialize(firebaseInitialized: firebaseInitialized);
   networkService.startMonitoring();
 }
@@ -84,13 +92,15 @@ class NakshatraHomestayApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Nakshatra PG',
+      title: 'StayDesk PG',
       debugShowCheckedModeBanner: false,
       scaffoldMessengerKey: rootScaffoldMessengerKey,
       theme: AppTheme.lightTheme,
       home: Consumer<AppState>(
         builder: (context, state, _) {
           switch (state.role) {
+            case UserRole.superAdmin:
+              return const SuperAdminShell();
             case UserRole.admin:
               return const AdminShell();
             case UserRole.member:

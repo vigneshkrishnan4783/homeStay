@@ -20,13 +20,15 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
   bool _isNewMember = false;
 
   // Login controllers
+  final _loginJoinCodeCtrl = TextEditingController();
   final _loginPhoneCtrl = TextEditingController();
   final _loginPassCtrl = TextEditingController();
   String? _loginError;
   bool _loading = false;
 
-  // Registration controllers (Simple single password, no OTP)
+  // Registration controllers
   final _regFormKey = GlobalKey<FormState>();
+  final _regJoinCodeCtrl = TextEditingController();
   final _nameCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
   final _addressCtrl = TextEditingController();
@@ -41,8 +43,10 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
 
   @override
   void dispose() {
+    _loginJoinCodeCtrl.dispose();
     _loginPhoneCtrl.dispose();
     _loginPassCtrl.dispose();
+    _regJoinCodeCtrl.dispose();
     _nameCtrl.dispose();
     _phoneCtrl.dispose();
     _addressCtrl.dispose();
@@ -76,6 +80,7 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
     final member = await context.read<AppState>().loginAsMember(
           phone,
           password: _loginPassCtrl.text,
+          joinCode: _loginJoinCodeCtrl.text,
         );
     if (!mounted) return;
     if (member == null) {
@@ -110,6 +115,7 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
 
     final newMember = Member(
       id: const Uuid().v4(),
+      businessId: _selectedHostel!.businessId,
       uniqueId: uid,
       name: _nameCtrl.text.trim(),
       phone: _phoneCtrl.text.trim(),
@@ -198,6 +204,15 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
     return Column(
       children: [
         TextField(
+          controller: _loginJoinCodeCtrl,
+          textCapitalization: TextCapitalization.characters,
+          decoration: const InputDecoration(
+            labelText: 'PG Join Code (Optional, e.g. NAK-4821)',
+            prefixIcon: Icon(Icons.qr_code),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
           controller: _loginPhoneCtrl,
           keyboardType: TextInputType.number,
           inputFormatters: [
@@ -263,14 +278,21 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
   }
 
   Widget _buildRegisterForm(AppState state) {
-    if (state.hostels.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.all(16),
-        child: Text(
-          'No PG / Hostels available yet. Please ask the Owner to add a PG first.',
-          textAlign: TextAlign.center,
-        ),
-      );
+    final matchedBiz = _regJoinCodeCtrl.text.trim().isEmpty
+        ? (state.allBusinesses.isNotEmpty ? state.allBusinesses.first : null)
+        : state.findBusinessByJoinCode(_regJoinCodeCtrl.text);
+
+    final availableHostels = matchedBiz == null
+        ? state.hostels
+        : state.hostels
+            .where((h) => h.businessId == matchedBiz.id)
+            .toList();
+
+    if (_selectedHostel != null &&
+        !availableHostels.any((h) => h.id == _selectedHostel!.id)) {
+      _selectedHostel = availableHostels.isNotEmpty ? availableHostels.first : null;
+    } else if (_selectedHostel == null && availableHostels.isNotEmpty) {
+      _selectedHostel = availableHostels.first;
     }
 
     return Form(
@@ -278,6 +300,29 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          TextFormField(
+            controller: _regJoinCodeCtrl,
+            textCapitalization: TextCapitalization.characters,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              labelText: 'PG Join Code * (Ask your PG Owner)',
+              hintText: 'e.g. NAK-4821',
+              prefixIcon: const Icon(Icons.vpn_key_outlined),
+              helperText: matchedBiz != null
+                  ? 'PG Business: ${matchedBiz.businessName}'
+                  : 'Enter the Join Code shared by your PG Owner',
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (availableHostels.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: Text(
+                'No PG / Hostels found for this Join Code yet.',
+                style: TextStyle(color: AppTheme.textSecondary),
+              ),
+            )
+          else ...[
           Center(
             child: GestureDetector(
               onTap: () async {
@@ -320,7 +365,7 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
             value: _selectedHostel,
             decoration:
                 const InputDecoration(labelText: 'Select PG / Hostel *'),
-            items: state.hostels
+            items: availableHostels
                 .map((h) => DropdownMenuItem(
                     value: h, child: Text('${h.name} (${h.location})')))
                 .toList(),
@@ -436,6 +481,7 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
               child: const Text('Register & Login'),
             ),
           ),
+          ],
         ],
       ),
     );

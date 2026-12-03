@@ -1,5 +1,6 @@
 class Member {
   final String id;
+  final String businessId;
   final String uniqueId;
   final String name;
   final String phone;
@@ -31,6 +32,7 @@ class Member {
 
   const Member({
     required this.id,
+    this.businessId = '',
     required this.uniqueId,
     required this.name,
     required this.phone,
@@ -90,6 +92,7 @@ class Member {
   factory Member.fromMap(String id, Map<String, dynamic> map) {
     return Member(
       id: id,
+      businessId: map['businessId'] as String? ?? '',
       uniqueId: map['uniqueId'] as String? ?? '',
       name: map['name'] as String? ?? '',
       phone: map['phone'] as String? ?? '',
@@ -126,6 +129,7 @@ class Member {
 
   Map<String, dynamic> toMap() {
     return {
+      'businessId': businessId,
       'uniqueId': uniqueId,
       'name': name,
       'phone': phone,
@@ -189,6 +193,7 @@ class Member {
   }) {
     return Member(
       id: id,
+      businessId: businessId,
       uniqueId: uniqueId ?? this.uniqueId,
       name: name ?? this.name,
       phone: phone ?? this.phone,

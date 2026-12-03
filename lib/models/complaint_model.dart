@@ -38,6 +38,7 @@ class ComplaintMessage {
 
 class Complaint {
   final String id;
+  final String businessId;
   final String memberId;
   final String memberName;
   final String hostelId;
@@ -52,6 +53,7 @@ class Complaint {
 
   const Complaint({
     required this.id,
+    this.businessId = '',
     required this.memberId,
     required this.memberName,
     required this.hostelId,
@@ -70,6 +72,7 @@ class Complaint {
     final statusStr = map['status'] as String? ?? 'open';
     return Complaint(
       id: id,
+      businessId: map['businessId'] as String? ?? '',
       memberId: map['memberId'] as String? ?? '',
       memberName: map['memberName'] as String? ?? '',
       hostelId: map['hostelId'] as String? ?? '',
@@ -91,6 +94,7 @@ class Complaint {
 
   Map<String, dynamic> toMap() {
     return {
+      'businessId': businessId,
       'memberId': memberId,
       'memberName': memberName,
       'hostelId': hostelId,
@@ -111,6 +115,7 @@ class Complaint {
   }) {
     return Complaint(
       id: id,
+      businessId: businessId,
       memberId: memberId,
       memberName: memberName,
       hostelId: hostelId,

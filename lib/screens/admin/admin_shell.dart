@@ -14,9 +14,11 @@ import '../../services/app_state.dart';
 import '../../services/network_service.dart';
 import '../../services/payment_service.dart';
 import '../../services/whatsapp_service.dart';
+import '../../widgets/ad_banner_widget.dart';
 import '../shared/complaint_chat_screen.dart';
 import 'admin_member_detail_screen.dart';
 import 'admin_profit_tab.dart';
+import 'admin_upgrade_sheet.dart';
 import 'hostel_detail_screen.dart';
 
 class AdminShell extends StatefulWidget {
@@ -49,17 +51,34 @@ class _AdminShellState extends State<AdminShell> {
       const _AdminComplaintsTab(),
     ];
 
+    final biz = state.currentBusiness;
     return Scaffold(
       appBar: AppBar(
-        title: const Row(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.apartment_rounded, color: AppTheme.accent),
-            SizedBox(width: 10),
-            Text('Nakshatra PG • Admin'),
+            Text(biz?.businessName ?? 'PG Admin',
+                style: const TextStyle(fontSize: 17)),
+            if (biz != null)
+              Text(
+                'Join Code: ${biz.joinCode} • ${biz.isFreePlan ? '${state.members.length}/15 Free' : 'Pro'}',
+                style: const TextStyle(fontSize: 11, color: Colors.amber),
+              ),
           ],
         ),
         actions: [
           _NetworkStatusChip(),
+          IconButton(
+            tooltip: 'Upgrade / Contact ${AppState.platformCompanyName}',
+            icon: const Icon(Icons.workspace_premium, color: Colors.amber),
+            onPressed: () {
+              showModalBottomSheet(
+                context: context,
+                isScrollControlled: true,
+                builder: (_) => const AdminUpgradeSheet(),
+              );
+            },
+          ),
           IconButton(
             tooltip: 'Change Admin Password (DB)',
             icon: const Icon(Icons.key_outlined),
@@ -84,7 +103,12 @@ class _AdminShellState extends State<AdminShell> {
           ),
         ],
       ),
-      body: pages[_tabIndex],
+      body: Column(
+        children: [
+          Expanded(child: pages[_tabIndex]),
+          const AdBannerWidget(),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tabIndex,
         onDestinationSelected: (i) => setState(() => _tabIndex = i),
@@ -777,7 +801,18 @@ class _AdminHostelsMembersTabState extends State<_AdminHostelsMembersTab> {
               ElevatedButton.icon(
                 onPressed: state.hostels.isEmpty
                     ? null
-                    : () => _showAddMemberDialog(context),
+                    : () {
+                        if (!state.canAddMoreMembers) {
+                          showModalBottomSheet(
+                            context: context,
+                            isScrollControlled: true,
+                            builder: (_) =>
+                                const AdminUpgradeSheet(limitReached: true),
+                          );
+                        } else {
+                          _showAddMemberDialog(context);
+                        }
+                      },
                 icon: const Icon(Icons.person_add, size: 18),
                 label: const Text('Add Member'),
               ),
