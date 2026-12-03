@@ -10,6 +10,7 @@ import '../../services/app_state.dart';
 import '../../services/network_service.dart';
 import '../../services/notification_service.dart';
 import '../../services/payment_service.dart';
+import '../../services/whatsapp_service.dart';
 import '../shared/complaint_chat_screen.dart';
 
 class MemberShell extends StatefulWidget {
@@ -130,6 +131,18 @@ class _MemberHomeRentTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (!member.isVerifiedByAdmin)
+          Card(
+            color: const Color(0xFFFEF3C7),
+            margin: const EdgeInsets.only(bottom: 12),
+            child: const ListTile(
+              leading: Icon(Icons.verified_outlined, color: AppTheme.accent),
+              title: Text('Pending Owner Verification',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text(
+                  'Your KYC & details are sent to the Owner. You will receive a Welcome message on WhatsApp once verified.'),
+            ),
+          ),
         // Push Notification Permission Banner (Web + Android + iOS)
         if (member.fcmToken == null)
           Card(
@@ -301,6 +314,81 @@ class _MemberHomeRentTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 20),
+
+        if (!summary.isFullyPaid) ...[
+          Card(
+            color: const Color(0xFFFFF7ED),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Unable to Pay Today? Send Delay Reason',
+                      style: TextStyle(
+                          fontWeight: FontWeight.bold, color: AppTheme.warning)),
+                  const SizedBox(height: 4),
+                  Text(
+                    member.delayReason != null
+                        ? 'Last submitted: ${member.delayReason}'
+                        : 'Inform the Owner why your rent payment is delayed (also notifies Owner on WhatsApp).',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  const SizedBox(height: 10),
+                  ElevatedButton.icon(
+                    onPressed: () async {
+                      final ctrl =
+                          TextEditingController(text: member.delayReason ?? '');
+                      await showDialog(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text('Reason for Rent Delay'),
+                          content: TextField(
+                            controller: ctrl,
+                            maxLines: 3,
+                            decoration: const InputDecoration(
+                              hintText:
+                                  'e.g. Salary credited on 10th, will pay by 11th',
+                            ),
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx),
+                              child: const Text('Cancel'),
+                            ),
+                            ElevatedButton(
+                              onPressed: () async {
+                                if (ctrl.text.trim().isEmpty) return;
+                                await state.submitDelayReason(
+                                  memberId: member.id,
+                                  reason: ctrl.text.trim(),
+                                );
+                                if (state.ownerWhatsAppPhone.isNotEmpty) {
+                                  await WhatsAppService.sendDelayReasonToOwner(
+                                    ownerPhone: state.ownerWhatsAppPhone,
+                                    memberName: member.name,
+                                    hostelName: member.hostelName,
+                                    roomNumber: member.roomNumber,
+                                    dueAmount: summary.totalPendingAmount,
+                                    delayReason: ctrl.text.trim(),
+                                  );
+                                }
+                                if (ctx.mounted) Navigator.pop(ctx);
+                              },
+                              child: const Text('Send to Owner'),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.schedule_send, size: 18),
+                    label: const Text('Submit Delay Reason'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
 
         const Text('Payment History',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
@@ -475,6 +563,18 @@ class _MemberProfileKycTabState extends State<_MemberProfileKycTab> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (!member.isVerifiedByAdmin)
+          Card(
+            color: const Color(0xFFFEF3C7),
+            margin: const EdgeInsets.only(bottom: 12),
+            child: const ListTile(
+              leading: Icon(Icons.verified_outlined, color: AppTheme.accent),
+              title: Text('Pending Owner Verification',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text(
+                  'Your KYC & details are sent to the Owner. You will receive a Welcome message on WhatsApp once verified.'),
+            ),
+          ),
         // Profile Header
         Card(
           child: Padding(

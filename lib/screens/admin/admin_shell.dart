@@ -9,6 +9,7 @@ import '../../models/member_model.dart';
 import '../../models/phone_change_request_model.dart';
 import '../../services/app_state.dart';
 import '../../services/network_service.dart';
+import '../../services/whatsapp_service.dart';
 import '../shared/complaint_chat_screen.dart';
 import 'admin_member_detail_screen.dart';
 import 'hostel_detail_screen.dart';
@@ -176,6 +177,11 @@ class _AdminOverviewTab extends StatelessWidget {
     final pendingPhoneRequests = state.phoneRequests
         .where((r) => r.status == RequestStatus.pending)
         .toList();
+    final unverifiedMembers =
+        state.members.where((m) => !m.isVerifiedByAdmin).toList();
+    final delayedMembers = state.members
+        .where((m) => (m.delayReason ?? '').isNotEmpty)
+        .toList();
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -304,6 +310,121 @@ class _AdminOverviewTab extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 20),
+
+        // Owner WhatsApp Number Setting + New Member Verification Alerts
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.chat, color: AppTheme.success),
+            title: Text(
+              state.ownerWhatsAppPhone.isEmpty
+                  ? 'Set Owner WhatsApp Number'
+                  : 'Owner WhatsApp: ${state.ownerWhatsAppPhone}',
+            ),
+            subtitle: const Text(
+                'Member delay reasons & alerts will open this WhatsApp number.'),
+            trailing: TextButton(
+              onPressed: () async {
+                final ctrl =
+                    TextEditingController(text: state.ownerWhatsAppPhone);
+                await showDialog(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Owner WhatsApp Number'),
+                    content: TextField(
+                      controller: ctrl,
+                      keyboardType: TextInputType.phone,
+                      decoration: const InputDecoration(
+                          labelText: '10-digit WhatsApp Number'),
+                    ),
+                    actions: [
+                      TextButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          child: const Text('Cancel')),
+                      ElevatedButton(
+                        onPressed: () async {
+                          await state.setOwnerWhatsAppPhone(ctrl.text);
+                          if (ctx.mounted) Navigator.pop(ctx);
+                        },
+                        child: const Text('Save'),
+                      ),
+                    ],
+                  ),
+                );
+              },
+              child: const Text('Edit'),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        if (unverifiedMembers.isNotEmpty) ...[
+          const Text(
+            'New Member Verification Alerts',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+          for (final um in unverifiedMembers)
+            Card(
+              color: const Color(0xFFFEF3C7),
+              margin: const EdgeInsets.only(bottom: 10),
+              child: ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: AppTheme.accent,
+                  child: Icon(Icons.notification_important, color: Colors.white),
+                ),
+                title: Text('New Member in ${um.hostelName}!'),
+                subtitle: Text(
+                    '${um.name} (${um.phone}) • Room ${um.roomNumber}\nTap to inspect KYC or Verify & Send Welcome on WhatsApp'),
+                isThreeLine: true,
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => AdminMemberDetailScreen(memberId: um.id)),
+                ),
+                trailing: ElevatedButton(
+                  onPressed: () async {
+                    await state.verifyMemberByAdmin(um.id);
+                    await WhatsAppService.sendWelcomeMessage(
+                      memberPhone: um.phone,
+                      memberName: um.name,
+                      hostelName: um.hostelName,
+                      uniqueId: um.uniqueId,
+                    );
+                  },
+                  child: const Text('Verify'),
+                ),
+              ),
+            ),
+          const SizedBox(height: 14),
+        ],
+
+        if (delayedMembers.isNotEmpty) ...[
+          const Text(
+            'Rent Delay Reasons from Members',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+          for (final dm in delayedMembers)
+            Card(
+              color: const Color(0xFFFEE2E2),
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                leading: const Icon(Icons.schedule, color: AppTheme.danger),
+                title: Text('${dm.name} (${dm.hostelName})'),
+                subtitle: Text('Reason: ${dm.delayReason}'),
+                trailing: IconButton(
+                  tooltip: 'Message on WhatsApp',
+                  icon: const Icon(Icons.chat, color: AppTheme.success),
+                  onPressed: () => WhatsAppService.sendRentReminder(
+                    memberPhone: dm.phone,
+                    memberName: dm.name,
+                    message: state.rentSummaryFor(dm).reminderMessage,
+                  ),
+                ),
+              ),
+            ),
+          const SizedBox(height: 14),
+        ],
 
         // Pending Phone Change Requests (Admin Approval)
         if (pendingPhoneRequests.isNotEmpty) ...[

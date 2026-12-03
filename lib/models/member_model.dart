@@ -3,6 +3,7 @@ class Member {
   final String uniqueId;
   final String name;
   final String phone;
+  final String password;
   final String address;
   final String stayReason;
   final String hostelId;
@@ -22,12 +23,16 @@ class Member {
   final String? fcmToken;
   final String? authUid;
   final bool isActive;
+  final bool isVerifiedByAdmin;
+  final String? delayReason;
+  final DateTime? delayUpdatedAt;
 
   const Member({
     required this.id,
     required this.uniqueId,
     required this.name,
     required this.phone,
+    this.password = '',
     required this.address,
     this.stayReason = '',
     required this.hostelId,
@@ -47,6 +52,9 @@ class Member {
     this.fcmToken,
     this.authUid,
     this.isActive = true,
+    this.isVerifiedByAdmin = true,
+    this.delayReason,
+    this.delayUpdatedAt,
   });
 
   bool get hasCompleteKyc =>
@@ -81,6 +89,7 @@ class Member {
       uniqueId: map['uniqueId'] as String? ?? '',
       name: map['name'] as String? ?? '',
       phone: map['phone'] as String? ?? '',
+      password: map['password'] as String? ?? '',
       address: map['address'] as String? ?? '',
       stayReason: map['stayReason'] as String? ?? '',
       hostelId: map['hostelId'] as String? ?? '',
@@ -101,6 +110,9 @@ class Member {
       fcmToken: map['fcmToken'] as String?,
       authUid: map['authUid'] as String?,
       isActive: map['isActive'] as bool? ?? true,
+      isVerifiedByAdmin: map['isVerifiedByAdmin'] as bool? ?? true,
+      delayReason: map['delayReason'] as String?,
+      delayUpdatedAt: DateTime.tryParse(map['delayUpdatedAt'] as String? ?? ''),
     );
   }
 
@@ -109,6 +121,7 @@ class Member {
       'uniqueId': uniqueId,
       'name': name,
       'phone': phone,
+      'password': password,
       'address': address,
       'stayReason': stayReason,
       'hostelId': hostelId,
@@ -128,6 +141,9 @@ class Member {
       'fcmToken': fcmToken,
       'authUid': authUid,
       'isActive': isActive,
+      'isVerifiedByAdmin': isVerifiedByAdmin,
+      'delayReason': delayReason,
+      'delayUpdatedAt': delayUpdatedAt?.toIso8601String(),
     };
   }
 
@@ -135,6 +151,7 @@ class Member {
     String? uniqueId,
     String? name,
     String? phone,
+    String? password,
     String? address,
     String? stayReason,
     String? hostelId,
@@ -154,12 +171,16 @@ class Member {
     String? fcmToken,
     String? authUid,
     bool? isActive,
+    bool? isVerifiedByAdmin,
+    String? delayReason,
+    DateTime? delayUpdatedAt,
   }) {
     return Member(
       id: id,
       uniqueId: uniqueId ?? this.uniqueId,
       name: name ?? this.name,
       phone: phone ?? this.phone,
+      password: password ?? this.password,
       address: address ?? this.address,
       stayReason: stayReason ?? this.stayReason,
       hostelId: hostelId ?? this.hostelId,
@@ -179,6 +200,9 @@ class Member {
       fcmToken: fcmToken ?? this.fcmToken,
       authUid: authUid ?? this.authUid,
       isActive: isActive ?? this.isActive,
+      isVerifiedByAdmin: isVerifiedByAdmin ?? this.isVerifiedByAdmin,
+      delayReason: delayReason ?? this.delayReason,
+      delayUpdatedAt: delayUpdatedAt ?? this.delayUpdatedAt,
     );
   }
 }

@@ -34,6 +34,16 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  String _ownerWhatsAppPhone = '';
+  String get ownerWhatsAppPhone => _ownerWhatsAppPhone;
+
+  Future<void> setOwnerWhatsAppPhone(String phone) async {
+    _ownerWhatsAppPhone = phone.trim();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('owner_whatsapp_phone', _ownerWhatsAppPhone);
+    notifyListeners();
+  }
+
   /// Optional simulated date for testing/demoing 1-day-before & due-date reminders.
   DateTime? _simulatedDate;
   DateTime get effectiveDate => _simulatedDate ?? DateTime.now();
@@ -125,6 +135,7 @@ class AppState extends ChangeNotifier {
         _phoneRequests.addAll(list.map((e) => PhoneChangeRequest.fromMap(
             e['id'] as String, Map<String, dynamic>.from(e))));
       }
+      _ownerWhatsAppPhone = prefs.getString('owner_whatsapp_phone') ?? '';
     } catch (e) {
       debugPrint('Local cache load error: $e');
     }
@@ -197,7 +208,8 @@ class AppState extends ChangeNotifier {
     return false;
   }
 
-  Future<Member?> loginAsMember(String phoneOrUniqueId) async {
+  Future<Member?> loginAsMember(String phoneOrUniqueId,
+      {String? password}) async {
     final query = phoneOrUniqueId.trim().toLowerCase();
     try {
       final match = _members.firstWhere(
@@ -205,6 +217,11 @@ class AppState extends ChangeNotifier {
             m.phone.toLowerCase() == query ||
             m.uniqueId.toLowerCase() == query,
       );
+      if (password != null &&
+          match.password.isNotEmpty &&
+          match.password != password) {
+        return null;
+      }
       if (_firebaseReady) {
         try {
           if (FirebaseAuth.instance.currentUser == null) {
@@ -219,6 +236,66 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       return null;
     }
+  }
+
+  Future<bool> resetMemberPassword({
+    required String phone,
+    required String newPassword,
+  }) async {
+    final idx = _members.indexWhere((m) => m.phone.trim() == phone.trim());
+    if (idx == -1) return false;
+    final updated = _members[idx].copyWith(password: newPassword);
+    _members[idx] = updated;
+    await _saveToLocalCache();
+    if (_db != null) {
+      try {
+        await _db!
+            .collection('members')
+            .doc(updated.id)
+            .update({'password': newPassword});
+      } catch (_) {}
+    }
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> verifyMemberByAdmin(String memberId) async {
+    final idx = _members.indexWhere((m) => m.id == memberId);
+    if (idx == -1) return;
+    _members[idx] = _members[idx].copyWith(isVerifiedByAdmin: true);
+    await _saveToLocalCache();
+    if (_db != null) {
+      try {
+        await _db!
+            .collection('members')
+            .doc(memberId)
+            .update({'isVerifiedByAdmin': true});
+      } catch (_) {}
+    }
+    notifyListeners();
+  }
+
+  Future<void> submitDelayReason({
+    required String memberId,
+    required String reason,
+  }) async {
+    final idx = _members.indexWhere((m) => m.id == memberId);
+    if (idx == -1) return;
+    final now = DateTime.now();
+    _members[idx] = _members[idx].copyWith(
+      delayReason: reason.trim(),
+      delayUpdatedAt: now,
+    );
+    await _saveToLocalCache();
+    if (_db != null) {
+      try {
+        await _db!.collection('members').doc(memberId).update({
+          'delayReason': reason.trim(),
+          'delayUpdatedAt': now.toIso8601String(),
+        });
+      } catch (_) {}
+    }
+    notifyListeners();
   }
 
   void logout() {

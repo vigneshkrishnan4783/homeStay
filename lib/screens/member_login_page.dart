@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -8,6 +9,8 @@ import '../models/hostel_model.dart';
 import '../models/member_model.dart';
 import '../services/app_state.dart';
 
+enum _MemberAuthMode { login, register, forgotPassword }
+
 class MemberLoginPage extends StatefulWidget {
   const MemberLoginPage({super.key});
 
@@ -16,35 +19,58 @@ class MemberLoginPage extends StatefulWidget {
 }
 
 class _MemberLoginPageState extends State<MemberLoginPage> {
-  bool _isNewRegistration = false;
-  final _loginInputCtrl = TextEditingController();
+  _MemberAuthMode _mode = _MemberAuthMode.login;
+
+  // Login controllers
+  final _loginPhoneCtrl = TextEditingController();
+  final _loginPassCtrl = TextEditingController();
   String? _loginError;
   bool _loading = false;
 
-  // Registration / Mandatory KYC fields
-  final _formKey = GlobalKey<FormState>();
+  // Registration Step: 0 = Details & KYC, 1 = OTP Verify, 2 = Create Password
+  int _regStep = 0;
+  final _regFormKey = GlobalKey<FormState>();
   final _nameCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
   final _addressCtrl = TextEditingController();
   final _roomCtrl = TextEditingController();
   final _stayReasonCtrl = TextEditingController();
   final _idNumberCtrl = TextEditingController();
+  final _otpCtrl = TextEditingController();
+  final _newPassCtrl = TextEditingController();
+  final _confirmPassCtrl = TextEditingController();
 
   Hostel? _selectedHostel;
   String _idProofType = 'Aadhaar Card';
   String? _profilePhotoDataUrl;
   String? _idFrontDataUrl;
   String? _idBackDataUrl;
+  String? _generatedOtp;
+
+  // Forgot password state
+  final _fpPhoneCtrl = TextEditingController();
+  final _fpOtpCtrl = TextEditingController();
+  final _fpNewPassCtrl = TextEditingController();
+  bool _fpOtpSent = false;
+  bool _fpOtpVerified = false;
+  String? _fpGeneratedOtp;
 
   @override
   void dispose() {
-    _loginInputCtrl.dispose();
+    _loginPhoneCtrl.dispose();
+    _loginPassCtrl.dispose();
     _nameCtrl.dispose();
     _phoneCtrl.dispose();
     _addressCtrl.dispose();
     _roomCtrl.dispose();
     _stayReasonCtrl.dispose();
     _idNumberCtrl.dispose();
+    _otpCtrl.dispose();
+    _newPassCtrl.dispose();
+    _confirmPassCtrl.dispose();
+    _fpPhoneCtrl.dispose();
+    _fpOtpCtrl.dispose();
+    _fpNewPassCtrl.dispose();
     super.dispose();
   }
 
@@ -57,22 +83,36 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
     );
     if (file == null) return null;
     final bytes = await file.readAsBytes();
-    final b64 = base64Encode(bytes);
-    return 'data:image/jpeg;base64,$b64';
+    return 'data:image/jpeg;base64,${base64Encode(bytes)}';
   }
 
-  Future<void> _handleExistingLogin() async {
+  String _sendOtpTo(String phone) {
+    final code = (100000 + Random().nextInt(900000)).toString();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 8),
+        backgroundColor: AppTheme.primary,
+        content: Text(
+          'OTP sent to $phone: $code (Enter this code to verify)',
+        ),
+      ),
+    );
+    return code;
+  }
+
+  Future<void> _handleLogin() async {
     setState(() {
       _loginError = null;
       _loading = true;
     });
-    final member =
-        await context.read<AppState>().loginAsMember(_loginInputCtrl.text);
+    final member = await context.read<AppState>().loginAsMember(
+          _loginPhoneCtrl.text,
+          password: _loginPassCtrl.text,
+        );
     if (!mounted) return;
     if (member == null) {
       setState(() {
-        _loginError =
-            'Mobile number or Unique ID not found. Please register as a New Member.';
+        _loginError = 'Invalid mobile number or password.';
         _loading = false;
       });
     } else {
@@ -80,20 +120,43 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
     }
   }
 
-  Future<void> _handleNewMemberCheckIn() async {
-    if (!_formKey.currentState!.validate()) return;
-
+  void _proceedRegStep1ToOtp() {
+    if (!_regFormKey.currentState!.validate()) return;
     if (_selectedHostel == null) {
-      _showMsg('Please select a homestay location.');
+      _showError('Homestay location is mandatory.');
       return;
     }
     if (_profilePhotoDataUrl == null) {
-      _showMsg('Profile Photo is mandatory. Please upload your photo.');
+      _showError('Profile Photo is mandatory.');
       return;
     }
     if (_idFrontDataUrl == null || _idBackDataUrl == null) {
-      _showMsg(
-          'Both Front and Back photos of your $_idProofType are mandatory.');
+      _showError('Both Front and Back photos of $_idProofType are mandatory.');
+      return;
+    }
+    setState(() {
+      _generatedOtp = _sendOtpTo(_phoneCtrl.text.trim());
+      _regStep = 1;
+    });
+  }
+
+  void _verifyRegOtp() {
+    if (_otpCtrl.text.trim() != _generatedOtp) {
+      _showError('Invalid OTP. Please enter the 6-digit code sent to your mobile.');
+      return;
+    }
+    setState(() => _regStep = 2);
+  }
+
+  Future<void> _completeRegistration() async {
+    final p1 = _newPassCtrl.text.trim();
+    final p2 = _confirmPassCtrl.text.trim();
+    if (p1.length < 4) {
+      _showError('Password must be at least 4 characters.');
+      return;
+    }
+    if (p1 != p2) {
+      _showError('Passwords do not match.');
       return;
     }
 
@@ -106,6 +169,7 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
       uniqueId: uid,
       name: _nameCtrl.text.trim(),
       phone: _phoneCtrl.text.trim(),
+      password: p1,
       address: _addressCtrl.text.trim(),
       stayReason: _stayReasonCtrl.text.trim(),
       hostelId: _selectedHostel!.id,
@@ -121,16 +185,16 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
       aadhaarNumber:
           _idProofType == 'Aadhaar Card' ? _idNumberCtrl.text.trim() : null,
       panNumber: _idProofType == 'PAN Card' ? _idNumberCtrl.text.trim() : null,
+      isVerifiedByAdmin: false, // Owner gets alert & verifies!
     );
 
     await state.addMember(newMember);
-    await state.loginAsMember(newMember.phone);
-
+    await state.loginAsMember(newMember.phone, password: p1);
     if (!mounted) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
-  void _showMsg(String msg) {
+  void _showError(String msg) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(backgroundColor: AppTheme.danger, content: Text(msg)),
     );
@@ -144,7 +208,7 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Member Login & Check-In')),
+      appBar: AppBar(title: const Text('Member Portal')),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
@@ -156,284 +220,429 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    SegmentedButton<bool>(
+                    SegmentedButton<_MemberAuthMode>(
                       segments: const [
                         ButtonSegment(
-                          value: false,
-                          label: Text('Existing Member'),
+                          value: _MemberAuthMode.login,
+                          label: Text('Login'),
                           icon: Icon(Icons.login),
                         ),
                         ButtonSegment(
-                          value: true,
-                          label: Text('New Check-In + KYC'),
+                          value: _MemberAuthMode.register,
+                          label: Text('Register + KYC'),
                           icon: Icon(Icons.person_add),
                         ),
                       ],
-                      selected: {_isNewRegistration},
-                      onSelectionChanged: (s) =>
-                          setState(() => _isNewRegistration = s.first),
+                      selected: {
+                        _mode == _MemberAuthMode.forgotPassword
+                            ? _MemberAuthMode.login
+                            : _mode
+                      },
+                      onSelectionChanged: (s) => setState(() {
+                        _mode = s.first;
+                        _regStep = 0;
+                        _loginError = null;
+                      }),
                     ),
                     const SizedBox(height: 20),
-                    if (!_isNewRegistration) ...[
-                      TextField(
-                        controller: _loginInputCtrl,
-                        keyboardType: TextInputType.phone,
-                        decoration: const InputDecoration(
-                          labelText: 'Registered Mobile Number or Unique ID',
-                          prefixIcon: Icon(Icons.phone_android),
-                        ),
-                        onSubmitted: (_) => _handleExistingLogin(),
-                      ),
-                      if (_loginError != null) ...[
-                        const SizedBox(height: 10),
-                        Text(_loginError!,
-                            style: const TextStyle(
-                                color: AppTheme.danger, fontSize: 13)),
-                      ],
-                      const SizedBox(height: 20),
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton(
-                          onPressed: _loading ? null : _handleExistingLogin,
-                          child: const Text('Login'),
-                        ),
-                      ),
-                    ] else if (state.hostels.isEmpty) ...[
-                      const Padding(
-                        padding: EdgeInsets.all(16),
-                        child: Text(
-                          'No hostels added yet. Please ask the Owner to add a homestay first.',
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    ] else ...[
-                      Form(
-                        key: _formKey,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Mandatory Profile Photo
-                            Center(
-                              child: GestureDetector(
-                                onTap: () async {
-                                  final url = await _pickImageAsDataUrl();
-                                  if (url != null) {
-                                    setState(() => _profilePhotoDataUrl = url);
-                                  }
-                                },
-                                child: Column(
-                                  children: [
-                                    CircleAvatar(
-                                      radius: 38,
-                                      backgroundColor: AppTheme.accentLight,
-                                      backgroundImage: _profilePhotoDataUrl !=
-                                              null
-                                          ? MemoryImage(base64Decode(
-                                              _profilePhotoDataUrl!
-                                                  .split(',')
-                                                  .last))
-                                          : null,
-                                      child: _profilePhotoDataUrl == null
-                                          ? const Icon(Icons.add_a_photo,
-                                              size: 28, color: AppTheme.accent)
-                                          : null,
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      _profilePhotoDataUrl == null
-                                          ? 'Upload Profile Photo * (Mandatory)'
-                                          : 'Profile Photo Uploaded ✓',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: _profilePhotoDataUrl == null
-                                            ? AppTheme.danger
-                                            : AppTheme.success,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-
-                            DropdownButtonFormField<Hostel>(
-                              value: _selectedHostel,
-                              decoration: const InputDecoration(
-                                  labelText: 'Select Homestay *'),
-                              items: state.hostels
-                                  .map((h) => DropdownMenuItem(
-                                      value: h, child: Text(h.name)))
-                                  .toList(),
-                              onChanged: (h) =>
-                                  setState(() => _selectedHostel = h),
-                            ),
-                            const SizedBox(height: 12),
-
-                            TextFormField(
-                              controller: _nameCtrl,
-                              decoration: const InputDecoration(
-                                  labelText: 'Full Name *'),
-                              validator: (v) =>
-                                  (v == null || v.trim().isEmpty)
-                                      ? 'Name is required'
-                                      : null,
-                            ),
-                            const SizedBox(height: 12),
-
-                            TextFormField(
-                              controller: _phoneCtrl,
-                              keyboardType: TextInputType.phone,
-                              decoration: const InputDecoration(
-                                  labelText: 'Mobile Number *'),
-                              validator: (v) =>
-                                  (v == null || v.trim().length < 10)
-                                      ? 'Valid 10-digit mobile number is mandatory'
-                                      : null,
-                            ),
-                            const SizedBox(height: 12),
-
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: TextFormField(
-                                    controller: _roomCtrl,
-                                    decoration: const InputDecoration(
-                                        labelText: 'Room No *'),
-                                    validator: (v) =>
-                                        (v == null || v.trim().isEmpty)
-                                            ? 'Required'
-                                            : null,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  flex: 2,
-                                  child: TextFormField(
-                                    controller: _addressCtrl,
-                                    decoration: const InputDecoration(
-                                        labelText: 'Home Address *'),
-                                    validator: (v) =>
-                                        (v == null || v.trim().isEmpty)
-                                            ? 'Address is required'
-                                            : null,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-
-                            // Mandatory Stay Reason with clear example hint
-                            TextFormField(
-                              controller: _stayReasonCtrl,
-                              decoration: const InputDecoration(
-                                labelText: 'Reason for Staying *',
-                                hintText:
-                                    'e.g. Working Professional (IT/Office), College Student, Exam Prep',
-                                helperText:
-                                    'Example: Working Professional or Student studying nearby',
-                              ),
-                              validator: (v) =>
-                                  (v == null || v.trim().isEmpty)
-                                      ? 'Please enter your reason for staying'
-                                      : null,
-                            ),
-                            const SizedBox(height: 16),
-
-                            const Text(
-                              'Mandatory ID Proof (Upload Both Sides) *',
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                            const SizedBox(height: 8),
-
-                            DropdownButtonFormField<String>(
-                              value: _idProofType,
-                              decoration: const InputDecoration(
-                                  labelText: 'Select ID Proof Type *'),
-                              items: const [
-                                DropdownMenuItem(
-                                    value: 'Aadhaar Card',
-                                    child: Text('Aadhaar Card')),
-                                DropdownMenuItem(
-                                    value: 'PAN Card', child: Text('PAN Card')),
-                                DropdownMenuItem(
-                                    value: 'Driving License',
-                                    child: Text('Driving License')),
-                              ],
-                              onChanged: (v) {
-                                if (v != null) setState(() => _idProofType = v);
-                              },
-                            ),
-                            const SizedBox(height: 10),
-
-                            TextFormField(
-                              controller: _idNumberCtrl,
-                              decoration: InputDecoration(
-                                  labelText: '$_idProofType Number *'),
-                              validator: (v) =>
-                                  (v == null || v.trim().isEmpty)
-                                      ? '$_idProofType number is mandatory'
-                                      : null,
-                            ),
-                            const SizedBox(height: 12),
-
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: _IdUploadBox(
-                                    label: 'Front Side *',
-                                    uploaded: _idFrontDataUrl != null,
-                                    onTap: () async {
-                                      final url = await _pickImageAsDataUrl();
-                                      if (url != null) {
-                                        setState(() => _idFrontDataUrl = url);
-                                      }
-                                    },
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: _IdUploadBox(
-                                    label: 'Back Side *',
-                                    uploaded: _idBackDataUrl != null,
-                                    onTap: () async {
-                                      final url = await _pickImageAsDataUrl();
-                                      if (url != null) {
-                                        setState(() => _idBackDataUrl = url);
-                                      }
-                                    },
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 20),
-
-                            SizedBox(
-                              width: double.infinity,
-                              child: ElevatedButton(
-                                onPressed:
-                                    _loading ? null : _handleNewMemberCheckIn,
-                                child: _loading
-                                    ? const SizedBox(
-                                        height: 20,
-                                        width: 20,
-                                        child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: Colors.white),
-                                      )
-                                    : const Text('Complete Check-In & Login'),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                    if (_mode == _MemberAuthMode.login) _buildLoginForm(),
+                    if (_mode == _MemberAuthMode.forgotPassword)
+                      _buildForgotPasswordForm(state),
+                    if (_mode == _MemberAuthMode.register)
+                      _buildRegistrationFlow(state),
                   ],
                 ),
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildLoginForm() {
+    return Column(
+      children: [
+        TextField(
+          controller: _loginPhoneCtrl,
+          keyboardType: TextInputType.phone,
+          decoration: const InputDecoration(
+            labelText: 'Mobile Number or Unique ID',
+            prefixIcon: Icon(Icons.phone_android),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _loginPassCtrl,
+          obscureText: true,
+          decoration: const InputDecoration(
+            labelText: 'Password',
+            prefixIcon: Icon(Icons.lock_outline),
+          ),
+          onSubmitted: (_) => _handleLogin(),
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: () => setState(() {
+              _mode = _MemberAuthMode.forgotPassword;
+              _fpOtpSent = false;
+              _fpOtpVerified = false;
+            }),
+            child: const Text('Forgot Password?'),
+          ),
+        ),
+        if (_loginError != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(_loginError!,
+                style: const TextStyle(color: AppTheme.danger, fontSize: 13)),
+          ),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton(
+            onPressed: _loading ? null : _handleLogin,
+            child: const Text('Login'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildForgotPasswordForm(AppState state) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Reset Password via Mobile OTP',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _fpPhoneCtrl,
+          keyboardType: TextInputType.phone,
+          enabled: !_fpOtpVerified,
+          decoration: const InputDecoration(
+            labelText: 'Registered Mobile Number',
+            prefixIcon: Icon(Icons.phone_android),
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (!_fpOtpSent)
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: () {
+                final phone = _fpPhoneCtrl.text.trim();
+                final exists = state.members.any((m) => m.phone == phone);
+                if (!exists) {
+                  _showError('Mobile number not registered.');
+                  return;
+                }
+                setState(() {
+                  _fpGeneratedOtp = _sendOtpTo(phone);
+                  _fpOtpSent = true;
+                });
+              },
+              child: const Text('Send OTP'),
+            ),
+          ),
+        if (_fpOtpSent && !_fpOtpVerified) ...[
+          TextField(
+            controller: _fpOtpCtrl,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Enter 6-digit OTP'),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: () {
+                if (_fpOtpCtrl.text.trim() != _fpGeneratedOtp) {
+                  _showError('Invalid OTP');
+                  return;
+                }
+                setState(() => _fpOtpVerified = true);
+              },
+              child: const Text('Verify OTP'),
+            ),
+          ),
+        ],
+        if (_fpOtpVerified) ...[
+          TextField(
+            controller: _fpNewPassCtrl,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'Create New Password'),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: () async {
+                if (_fpNewPassCtrl.text.trim().length < 4) {
+                  _showError('Password must be at least 4 characters.');
+                  return;
+                }
+                await state.resetMemberPassword(
+                  phone: _fpPhoneCtrl.text.trim(),
+                  newPassword: _fpNewPassCtrl.text.trim(),
+                );
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                      content: Text('Password updated! Please login.')),
+                );
+                setState(() => _mode = _MemberAuthMode.login);
+              },
+              child: const Text('Save New Password'),
+            ),
+          ),
+        ],
+        TextButton(
+          onPressed: () => setState(() => _mode = _MemberAuthMode.login),
+          child: const Text('Back to Login'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRegistrationFlow(AppState state) {
+    if (state.hostels.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: Text(
+          'No homestays added yet. Please ask the Owner to add a homestay first.',
+          textAlign: TextAlign.center,
+        ),
+      );
+    }
+
+    if (_regStep == 1) {
+      return Column(
+        children: [
+          const Icon(Icons.sms_outlined, size: 42, color: AppTheme.accent),
+          const SizedBox(height: 10),
+          Text('Verify Mobile: ${_phoneCtrl.text.trim()}',
+              style: const TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _otpCtrl,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Enter 6-digit OTP'),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: _verifyRegOtp,
+              child: const Text('Verify OTP & Continue'),
+            ),
+          ),
+          TextButton(
+            onPressed: () =>
+                setState(() => _generatedOtp = _sendOtpTo(_phoneCtrl.text.trim())),
+            child: const Text('Resend OTP'),
+          ),
+        ],
+      );
+    }
+
+    if (_regStep == 2) {
+      return Column(
+        children: [
+          const Icon(Icons.lock_reset, size: 42, color: AppTheme.success),
+          const SizedBox(height: 10),
+          const Text('Create Your Password',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _newPassCtrl,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'New Password *'),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _confirmPassCtrl,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'Confirm Password *'),
+          ),
+          const SizedBox(height: 18),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: _loading ? null : _completeRegistration,
+              child: const Text('Create Account & Submit to Owner'),
+            ),
+          ),
+        ],
+      );
+    }
+
+    // Step 0: Details + Mandatory KYC Front/Back
+    return Form(
+      key: _regFormKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: GestureDetector(
+              onTap: () async {
+                final url = await _pickImageAsDataUrl();
+                if (url != null) setState(() => _profilePhotoDataUrl = url);
+              },
+              child: Column(
+                children: [
+                  CircleAvatar(
+                    radius: 36,
+                    backgroundColor: AppTheme.accentLight,
+                    backgroundImage: _profilePhotoDataUrl != null
+                        ? MemoryImage(
+                            base64Decode(_profilePhotoDataUrl!.split(',').last))
+                        : null,
+                    child: _profilePhotoDataUrl == null
+                        ? const Icon(Icons.add_a_photo,
+                            size: 26, color: AppTheme.accent)
+                        : null,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _profilePhotoDataUrl == null
+                        ? 'Upload Profile Photo *'
+                        : 'Profile Photo Uploaded ✓',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: _profilePhotoDataUrl == null
+                          ? AppTheme.danger
+                          : AppTheme.success,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          DropdownButtonFormField<Hostel>(
+            value: _selectedHostel,
+            decoration:
+                const InputDecoration(labelText: 'Homestay Location *'),
+            items: state.hostels
+                .map((h) => DropdownMenuItem(value: h, child: Text(h.name)))
+                .toList(),
+            onChanged: (h) => setState(() => _selectedHostel = h),
+          ),
+          const SizedBox(height: 10),
+          TextFormField(
+            controller: _nameCtrl,
+            decoration: const InputDecoration(labelText: 'Member Name *'),
+            validator: (v) =>
+                (v == null || v.trim().isEmpty) ? 'Name is mandatory' : null,
+          ),
+          const SizedBox(height: 10),
+          TextFormField(
+            controller: _phoneCtrl,
+            keyboardType: TextInputType.phone,
+            decoration: const InputDecoration(labelText: 'Mobile Number *'),
+            validator: (v) => (v == null || v.trim().length < 10)
+                ? 'Valid 10-digit mobile number is mandatory'
+                : null,
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: _roomCtrl,
+                  decoration: const InputDecoration(labelText: 'Room No *'),
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'Required'
+                      : null,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: TextFormField(
+                  controller: _addressCtrl,
+                  decoration: const InputDecoration(labelText: 'Address *'),
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'Address is mandatory'
+                      : null,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          TextFormField(
+            controller: _stayReasonCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Reason for Staying *',
+              hintText: 'e.g. Working Professional, College Student',
+              helperText: 'Example: Working Professional or Studying nearby',
+            ),
+            validator: (v) => (v == null || v.trim().isEmpty)
+                ? 'Stay reason is mandatory'
+                : null,
+          ),
+          const SizedBox(height: 14),
+          const Text('Mandatory ID Proof (Front & Back Photos) *',
+              style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            value: _idProofType,
+            decoration: const InputDecoration(labelText: 'ID Proof Type *'),
+            items: const [
+              DropdownMenuItem(
+                  value: 'Aadhaar Card', child: Text('Aadhaar Card')),
+              DropdownMenuItem(value: 'PAN Card', child: Text('PAN Card')),
+              DropdownMenuItem(
+                  value: 'Driving License', child: Text('Driving License')),
+            ],
+            onChanged: (v) {
+              if (v != null) setState(() => _idProofType = v);
+            },
+          ),
+          const SizedBox(height: 10),
+          TextFormField(
+            controller: _idNumberCtrl,
+            decoration: InputDecoration(labelText: '$_idProofType Number *'),
+            validator: (v) => (v == null || v.trim().isEmpty)
+                ? 'ID number is mandatory'
+                : null,
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _IdUploadBox(
+                  label: 'Front Side *',
+                  uploaded: _idFrontDataUrl != null,
+                  onTap: () async {
+                    final url = await _pickImageAsDataUrl();
+                    if (url != null) setState(() => _idFrontDataUrl = url);
+                  },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _IdUploadBox(
+                  label: 'Back Side *',
+                  uploaded: _idBackDataUrl != null,
+                  onTap: () async {
+                    final url = await _pickImageAsDataUrl();
+                    if (url != null) setState(() => _idBackDataUrl = url);
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: _proceedRegStep1ToOtp,
+              child: const Text('Send OTP & Verify Mobile'),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -456,7 +665,7 @@ class _IdUploadBox extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 10),
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
         decoration: BoxDecoration(
           color: uploaded
               ? AppTheme.success.withValues(alpha: 0.1)
@@ -472,7 +681,7 @@ class _IdUploadBox extends StatelessWidget {
               uploaded ? Icons.check_circle : Icons.upload_file,
               color: uploaded ? AppTheme.success : AppTheme.primary,
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             Text(
               uploaded ? '$label ✓' : 'Upload $label',
               textAlign: TextAlign.center,
