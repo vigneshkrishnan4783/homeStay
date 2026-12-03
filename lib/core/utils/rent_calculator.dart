@@ -97,8 +97,11 @@ class RentCalculator {
       }
     }
 
-    final pendingMonths = unpaid.length;
-    final totalPending = pendingMonths * member.monthlyRent;
+    final pendingMonths = unpaid.length + member.manualPendingMonths;
+    final totalPending = (unpaid.length * member.monthlyRent) +
+        (member.manualPendingAmount > 0
+            ? member.manualPendingAmount
+            : member.manualPendingMonths * member.monthlyRent);
 
     // Next due date:
     // - If unpaid cycles exist, it's the start date of the earliest unpaid cycle

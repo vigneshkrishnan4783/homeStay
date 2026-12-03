@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
@@ -676,7 +679,7 @@ class _AdminHostelsMembersTabState extends State<_AdminHostelsMembersTab> {
                     ? null
                     : () => _showAddMemberDialog(context),
                 icon: const Icon(Icons.person_add, size: 18),
-                label: const Text('Add Member + KYC'),
+                label: const Text('Add Member'),
               ),
             ],
           ),
@@ -792,27 +795,79 @@ class _AdminHostelsMembersTabState extends State<_AdminHostelsMembersTab> {
     DateTime joinDate = DateTime.now();
     final nameCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
+    final passCtrl = TextEditingController(text: '1234');
     final addressCtrl = TextEditingController();
-    final roomCtrl = TextEditingController(text: '101');
+    final stayReasonCtrl = TextEditingController();
     final rentCtrl = TextEditingController(
         text: selectedHostel.defaultMonthlyRent.toStringAsFixed(0));
+    final pendingMonthsCtrl = TextEditingController(text: '0');
+    final pendingAmtCtrl = TextEditingController(text: '0');
     final aadhaarCtrl = TextEditingController();
     final panCtrl = TextEditingController();
+    String? optionalPhotoDataUrl;
+
+    void recalcPendingAmount() {
+      final months = int.tryParse(pendingMonthsCtrl.text) ?? 0;
+      final rent = double.tryParse(rentCtrl.text) ?? 0;
+      pendingAmtCtrl.text = (months * rent).toStringAsFixed(0);
+    }
 
     await showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => AlertDialog(
-          title: const Text('Add Member + KYC Proofs'),
+          title: const Text('Add Member (Manual)'),
           content: SingleChildScrollView(
             child: SizedBox(
-              width: 380,
+              width: 400,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  // Optional Profile Photo
+                  GestureDetector(
+                    onTap: () async {
+                      final picker = ImagePicker();
+                      final file = await picker.pickImage(
+                        source: ImageSource.gallery,
+                        maxWidth: 480,
+                        imageQuality: 55,
+                      );
+                      if (file != null) {
+                        final bytes = await file.readAsBytes();
+                        setState(() {
+                          optionalPhotoDataUrl =
+                              'data:image/jpeg;base64,${base64Encode(bytes)}';
+                        });
+                      }
+                    },
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 24,
+                          backgroundColor: AppTheme.accentLight,
+                          backgroundImage: optionalPhotoDataUrl != null
+                              ? MemoryImage(base64Decode(
+                                  optionalPhotoDataUrl!.split(',').last))
+                              : null,
+                          child: optionalPhotoDataUrl == null
+                              ? const Icon(Icons.add_a_photo,
+                                  size: 20, color: AppTheme.accent)
+                              : null,
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          optionalPhotoDataUrl == null
+                              ? 'Upload Photo (Optional)'
+                              : 'Photo Added ✓',
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   DropdownButtonFormField<Hostel>(
                     value: selectedHostel,
-                    decoration: const InputDecoration(labelText: 'Hostel'),
+                    decoration: const InputDecoration(labelText: 'PG / Hostel'),
                     items: state.hostels
                         .map((h) => DropdownMenuItem(
                               value: h,
@@ -825,6 +880,7 @@ class _AdminHostelsMembersTabState extends State<_AdminHostelsMembersTab> {
                           selectedHostel = h;
                           rentCtrl.text =
                               h.defaultMonthlyRent.toStringAsFixed(0);
+                          recalcPendingAmount();
                         });
                       }
                     },
@@ -832,14 +888,26 @@ class _AdminHostelsMembersTabState extends State<_AdminHostelsMembersTab> {
                   const SizedBox(height: 10),
                   TextField(
                     controller: nameCtrl,
-                    decoration: const InputDecoration(labelText: 'Full Name'),
+                    decoration: const InputDecoration(labelText: 'Full Name *'),
                   ),
                   const SizedBox(height: 10),
                   TextField(
                     controller: phoneCtrl,
-                    keyboardType: TextInputType.phone,
-                    decoration:
-                        const InputDecoration(labelText: 'Mobile Number'),
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(10),
+                    ],
+                    decoration: const InputDecoration(
+                      labelText: 'Mobile Number *',
+                      prefixText: '+91 ',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: passCtrl,
+                    decoration: const InputDecoration(
+                        labelText: 'Member Login Password'),
                   ),
                   const SizedBox(height: 10),
                   TextField(
@@ -847,22 +915,38 @@ class _AdminHostelsMembersTabState extends State<_AdminHostelsMembersTab> {
                     decoration: const InputDecoration(labelText: 'Address'),
                   ),
                   const SizedBox(height: 10),
+                  TextField(
+                    controller: stayReasonCtrl,
+                    decoration: const InputDecoration(
+                        labelText: 'Stay Reason (Optional)'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: rentCtrl,
+                    keyboardType: TextInputType.number,
+                    onChanged: (_) => recalcPendingAmount(),
+                    decoration:
+                        const InputDecoration(labelText: 'Monthly Rent (₹)'),
+                  ),
+                  const SizedBox(height: 10),
                   Row(
                     children: [
                       Expanded(
                         child: TextField(
-                          controller: roomCtrl,
-                          decoration:
-                              const InputDecoration(labelText: 'Room No'),
+                          controller: pendingMonthsCtrl,
+                          keyboardType: TextInputType.number,
+                          onChanged: (_) => recalcPendingAmount(),
+                          decoration: const InputDecoration(
+                              labelText: 'Pending Months'),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: TextField(
-                          controller: rentCtrl,
+                          controller: pendingAmtCtrl,
                           keyboardType: TextInputType.number,
-                          decoration:
-                              const InputDecoration(labelText: 'Rent (₹)'),
+                          decoration: const InputDecoration(
+                              labelText: 'Pending Amount (₹)'),
                         ),
                       ),
                     ],
@@ -870,7 +954,7 @@ class _AdminHostelsMembersTabState extends State<_AdminHostelsMembersTab> {
                   const SizedBox(height: 10),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Join Date (Rent Anchor)'),
+                    title: const Text('Join Date'),
                     subtitle: Text(DateFormat('dd MMM yyyy').format(joinDate)),
                     trailing: const Icon(Icons.calendar_month),
                     onTap: () async {
@@ -887,7 +971,7 @@ class _AdminHostelsMembersTabState extends State<_AdminHostelsMembersTab> {
                   TextField(
                     controller: aadhaarCtrl,
                     decoration: const InputDecoration(
-                      labelText: 'Aadhaar Number (Admin Vault)',
+                      labelText: 'Aadhaar Number (Optional)',
                       prefixIcon: Icon(Icons.badge_outlined),
                     ),
                   ),
@@ -895,7 +979,7 @@ class _AdminHostelsMembersTabState extends State<_AdminHostelsMembersTab> {
                   TextField(
                     controller: panCtrl,
                     decoration: const InputDecoration(
-                      labelText: 'PAN Card Number (Admin Vault)',
+                      labelText: 'PAN Number (Optional)',
                       prefixIcon: Icon(Icons.credit_card),
                     ),
                   ),
@@ -911,34 +995,39 @@ class _AdminHostelsMembersTabState extends State<_AdminHostelsMembersTab> {
             ElevatedButton(
               onPressed: () async {
                 if (nameCtrl.text.trim().isEmpty ||
-                    phoneCtrl.text.trim().isEmpty) {
+                    phoneCtrl.text.trim().length != 10) {
                   return;
                 }
                 final uid = state.generateUniqueId(selectedHostel.name);
+                final pMonths = int.tryParse(pendingMonthsCtrl.text) ?? 0;
+                final pAmount = double.tryParse(pendingAmtCtrl.text) ?? 0;
+
                 await state.addMember(
                   Member(
                     id: const Uuid().v4(),
                     uniqueId: uid,
                     name: nameCtrl.text.trim(),
                     phone: phoneCtrl.text.trim(),
+                    password: passCtrl.text.trim().isEmpty
+                        ? '1234'
+                        : passCtrl.text.trim(),
                     address: addressCtrl.text.trim(),
+                    stayReason: stayReasonCtrl.text.trim(),
                     hostelId: selectedHostel.id,
                     hostelName: selectedHostel.name,
-                    roomNumber: roomCtrl.text.trim(),
+                    roomNumber: '-',
                     joinDate: joinDate,
                     monthlyRent: double.tryParse(rentCtrl.text) ?? 4000,
+                    photoUrl: optionalPhotoDataUrl,
                     aadhaarNumber: aadhaarCtrl.text.trim().isEmpty
                         ? null
                         : aadhaarCtrl.text.trim(),
                     panNumber: panCtrl.text.trim().isEmpty
                         ? null
                         : panCtrl.text.trim(),
-                    aadhaarDocUrl: aadhaarCtrl.text.trim().isEmpty
-                        ? null
-                        : 'kyc://aadhaar/$uid',
-                    panDocUrl: panCtrl.text.trim().isEmpty
-                        ? null
-                        : 'kyc://pan/$uid',
+                    isVerifiedByAdmin: true,
+                    manualPendingMonths: pMonths,
+                    manualPendingAmount: pAmount,
                   ),
                 );
                 if (ctx.mounted) Navigator.pop(ctx);

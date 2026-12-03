@@ -26,6 +26,8 @@ class Member {
   final bool isVerifiedByAdmin;
   final String? delayReason;
   final DateTime? delayUpdatedAt;
+  final int manualPendingMonths;
+  final double manualPendingAmount;
 
   const Member({
     required this.id,
@@ -55,6 +57,8 @@ class Member {
     this.isVerifiedByAdmin = true,
     this.delayReason,
     this.delayUpdatedAt,
+    this.manualPendingMonths = 0,
+    this.manualPendingAmount = 0,
   });
 
   bool get hasCompleteKyc =>
@@ -113,6 +117,10 @@ class Member {
       isVerifiedByAdmin: map['isVerifiedByAdmin'] as bool? ?? true,
       delayReason: map['delayReason'] as String?,
       delayUpdatedAt: DateTime.tryParse(map['delayUpdatedAt'] as String? ?? ''),
+      manualPendingMonths:
+          (map['manualPendingMonths'] as num?)?.toInt() ?? 0,
+      manualPendingAmount:
+          (map['manualPendingAmount'] as num?)?.toDouble() ?? 0,
     );
   }
 
@@ -144,6 +152,8 @@ class Member {
       'isVerifiedByAdmin': isVerifiedByAdmin,
       'delayReason': delayReason,
       'delayUpdatedAt': delayUpdatedAt?.toIso8601String(),
+      'manualPendingMonths': manualPendingMonths,
+      'manualPendingAmount': manualPendingAmount,
     };
   }
 
@@ -174,6 +184,8 @@ class Member {
     bool? isVerifiedByAdmin,
     String? delayReason,
     DateTime? delayUpdatedAt,
+    int? manualPendingMonths,
+    double? manualPendingAmount,
   }) {
     return Member(
       id: id,
@@ -203,6 +215,8 @@ class Member {
       isVerifiedByAdmin: isVerifiedByAdmin ?? this.isVerifiedByAdmin,
       delayReason: delayReason ?? this.delayReason,
       delayUpdatedAt: delayUpdatedAt ?? this.delayUpdatedAt,
+      manualPendingMonths: manualPendingMonths ?? this.manualPendingMonths,
+      manualPendingAmount: manualPendingAmount ?? this.manualPendingAmount,
     );
   }
 }
