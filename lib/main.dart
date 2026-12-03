@@ -91,11 +91,12 @@ class NakshatraHomestayApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final appState = context.watch<AppState>();
     return MaterialApp(
       title: 'StayDesk PG',
       debugShowCheckedModeBanner: false,
       scaffoldMessengerKey: rootScaffoldMessengerKey,
-      theme: AppTheme.lightTheme,
+      theme: AppTheme.themeFor(appState.activeThemeKey),
       home: Consumer<AppState>(
         builder: (context, state, _) {
           switch (state.role) {

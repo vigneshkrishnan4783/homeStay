@@ -18,6 +18,9 @@ class BusinessTenant {
   final DateTime createdAt;
   final DateTime? subscriptionExpiresAt;
   final bool isActive;
+  final String themeKey;
+  final String languageCode; // 'en', 'ta', 'ml'
+  final String iconKey;
 
   static const int freeMemberLimit = 15;
 
@@ -34,6 +37,9 @@ class BusinessTenant {
     required this.createdAt,
     this.subscriptionExpiresAt,
     this.isActive = true,
+    this.themeKey = 'midnightGold',
+    this.languageCode = 'en',
+    this.iconKey = 'apartment',
   });
 
   bool get isFreePlan => plan == SubscriptionPlan.free;
@@ -71,6 +77,9 @@ class BusinessTenant {
       subscriptionExpiresAt:
           DateTime.tryParse(map['subscriptionExpiresAt'] as String? ?? ''),
       isActive: map['isActive'] as bool? ?? true,
+      themeKey: map['themeKey'] as String? ?? 'midnightGold',
+      languageCode: map['languageCode'] as String? ?? 'en',
+      iconKey: map['iconKey'] as String? ?? 'apartment',
     );
   }
 
@@ -87,6 +96,9 @@ class BusinessTenant {
       'createdAt': createdAt.toIso8601String(),
       'subscriptionExpiresAt': subscriptionExpiresAt?.toIso8601String(),
       'isActive': isActive,
+      'themeKey': themeKey,
+      'languageCode': languageCode,
+      'iconKey': iconKey,
     };
   }
 
@@ -100,6 +112,9 @@ class BusinessTenant {
     double? totalPaidToPlatform,
     DateTime? subscriptionExpiresAt,
     bool? isActive,
+    String? themeKey,
+    String? languageCode,
+    String? iconKey,
   }) {
     return BusinessTenant(
       id: id,
@@ -115,6 +130,9 @@ class BusinessTenant {
       subscriptionExpiresAt:
           subscriptionExpiresAt ?? this.subscriptionExpiresAt,
       isActive: isActive ?? this.isActive,
+      themeKey: themeKey ?? this.themeKey,
+      languageCode: languageCode ?? this.languageCode,
+      iconKey: iconKey ?? this.iconKey,
     );
   }
 }

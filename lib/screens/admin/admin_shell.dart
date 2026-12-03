@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/complaint_model.dart';
 import '../../models/hostel_model.dart';
@@ -16,6 +17,7 @@ import '../../services/payment_service.dart';
 import '../../services/whatsapp_service.dart';
 import '../../widgets/ad_banner_widget.dart';
 import '../shared/complaint_chat_screen.dart';
+import 'admin_appearance_sheet.dart';
 import 'admin_member_detail_screen.dart';
 import 'admin_profit_tab.dart';
 import 'admin_upgrade_sheet.dart';
@@ -52,21 +54,44 @@ class _AdminShellState extends State<AdminShell> {
     ];
 
     final biz = state.currentBusiness;
+    final lang = state.activeLanguage;
     return Scaffold(
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        title: Row(
           children: [
-            Text(biz?.businessName ?? 'PG Admin',
-                style: const TextStyle(fontSize: 17)),
-            if (biz != null)
-              Text(
-                'Join Code: ${biz.joinCode} • ${biz.isFreePlan ? '${state.members.length}/15 Free' : 'Pro'}',
-                style: const TextStyle(fontSize: 11, color: Colors.amber),
+            Icon(AppTheme.iconFor(state.activeIconKey),
+                color: Colors.amber, size: 24),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(biz?.businessName ?? 'PG Admin',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 16)),
+                  if (biz != null)
+                    Text(
+                      'Code: ${biz.joinCode} • ${biz.isFreePlan ? '${state.members.length}/15 Free' : 'Pro'}',
+                      style:
+                          const TextStyle(fontSize: 11, color: Colors.amber),
+                    ),
+                ],
               ),
+            ),
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: AppStrings.tr(lang, 'customize_app'),
+            icon: const Icon(Icons.palette_outlined),
+            onPressed: () {
+              showModalBottomSheet(
+                context: context,
+                isScrollControlled: true,
+                builder: (_) => const AdminAppearanceSheet(),
+              );
+            },
+          ),
           _NetworkStatusChip(),
           IconButton(
             tooltip: 'Upgrade / Contact ${AppState.platformCompanyName}',
@@ -119,19 +144,19 @@ class _AdminShellState extends State<AdminShell> {
               label: Text('$pendingPhoneCount'),
               child: const Icon(Icons.dashboard_outlined),
             ),
-            label: 'Overview',
+            label: AppStrings.tr(lang, 'overview'),
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.groups_outlined),
-            label: 'Hostels',
+          NavigationDestination(
+            icon: const Icon(Icons.groups_outlined),
+            label: AppStrings.tr(lang, 'hostels'),
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.payments_outlined),
-            label: 'Payments',
+          NavigationDestination(
+            icon: const Icon(Icons.payments_outlined),
+            label: AppStrings.tr(lang, 'payments'),
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.analytics_outlined),
-            label: 'Profit',
+          NavigationDestination(
+            icon: const Icon(Icons.analytics_outlined),
+            label: AppStrings.tr(lang, 'profit'),
           ),
           NavigationDestination(
             icon: Badge(
@@ -139,7 +164,7 @@ class _AdminShellState extends State<AdminShell> {
               label: Text('$openComplaintsCount'),
               child: const Icon(Icons.support_agent_outlined),
             ),
-            label: 'Issues',
+            label: AppStrings.tr(lang, 'issues'),
           ),
         ],
       ),

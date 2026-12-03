@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/member_model.dart';
 import '../../models/phone_change_request_model.dart';
@@ -58,15 +59,28 @@ class _MemberShellState extends State<MemberShell> {
       _MemberProfileKycTab(member: member),
     ];
 
+    final lang = state.activeLanguage;
     return Scaffold(
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        title: Row(
           children: [
-            Text('Hi, ${member.name}', style: const TextStyle(fontSize: 17)),
-            Text(
-              '${member.hostelName} • Room ${member.roomNumber} (${member.uniqueId})',
-              style: const TextStyle(fontSize: 11, color: Colors.white70),
+            Icon(AppTheme.iconFor(state.activeIconKey),
+                color: Colors.amber, size: 22),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Hi, ${member.name}',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 16)),
+                  Text(
+                    '${member.hostelName} (${member.uniqueId})',
+                    style:
+                        const TextStyle(fontSize: 11, color: Colors.white70),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -121,22 +135,22 @@ class _MemberShellState extends State<MemberShell> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tabIndex,
         onDestinationSelected: (i) => setState(() => _tabIndex = i),
-        destinations: const [
+        destinations: [
           NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            label: 'Home',
+            icon: const Icon(Icons.home_outlined),
+            label: AppStrings.tr(lang, 'home'),
           ),
           NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            label: 'Payments',
+            icon: const Icon(Icons.receipt_long_outlined),
+            label: AppStrings.tr(lang, 'payments'),
           ),
           NavigationDestination(
-            icon: Icon(Icons.chat_outlined),
-            label: 'Issues',
+            icon: const Icon(Icons.chat_outlined),
+            label: AppStrings.tr(lang, 'issues'),
           ),
           NavigationDestination(
-            icon: Icon(Icons.badge_outlined),
-            label: 'Profile',
+            icon: const Icon(Icons.badge_outlined),
+            label: AppStrings.tr(lang, 'profile'),
           ),
         ],
       ),

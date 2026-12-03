@@ -166,6 +166,40 @@ class AppState extends ChangeNotifier {
     return biz.adsEnabled;
   }
 
+  String get activeThemeKey => currentBusiness?.themeKey ?? 'midnightGold';
+  String get activeLanguage => currentBusiness?.languageCode ?? 'en';
+  String get activeIconKey => currentBusiness?.iconKey ?? 'apartment';
+
+  Future<void> updateBusinessAppearance({
+    String? themeKey,
+    String? languageCode,
+    String? iconKey,
+  }) async {
+    if (_currentBusinessId == null) return;
+    final idx = _businesses.indexWhere((b) => b.id == _currentBusinessId);
+    if (idx == -1) return;
+    final updated = _businesses[idx].copyWith(
+      themeKey: themeKey,
+      languageCode: languageCode,
+      iconKey: iconKey,
+    );
+    _businesses[idx] = updated;
+    await _saveToLocalCache();
+    if (_db != null) {
+      try {
+        await _db!
+            .collection('businesses')
+            .doc(updated.id)
+            .update({
+          'themeKey': updated.themeKey,
+          'languageCode': updated.languageCode,
+          'iconKey': updated.iconKey,
+        });
+      } catch (_) {}
+    }
+    notifyListeners();
+  }
+
   FirebaseFirestore? get _db =>
       _firebaseReady ? FirebaseFirestore.instance : null;
 
