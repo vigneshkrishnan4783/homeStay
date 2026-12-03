@@ -1395,11 +1395,49 @@ class _AdminPaymentsTab extends StatelessWidget {
           Card(
             margin: const EdgeInsets.only(bottom: 8),
             child: ListTile(
-              leading: const Icon(Icons.check_circle, color: AppTheme.success),
+              leading: Icon(
+                p.isVerified ? Icons.check_circle : Icons.hourglass_bottom,
+                color: p.isVerified ? AppTheme.success : AppTheme.warning,
+              ),
               title: Text('${p.memberName} • ₹${p.amount.toStringAsFixed(0)}'),
               subtitle: Text('${p.cycleLabel}\n${p.gateway} • ${p.transactionId}'),
               isThreeLine: true,
-              trailing: Text(DateFormat('dd MMM').format(p.paidAt)),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(DateFormat('dd MMM').format(p.paidAt)),
+                  IconButton(
+                    tooltip: 'Delete Payment',
+                    icon: const Icon(Icons.delete_outline,
+                        color: AppTheme.danger),
+                    onPressed: () async {
+                      final ok = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text('Delete Payment?'),
+                          content: Text(
+                              'Remove ₹${p.amount.toStringAsFixed(0)} payment for ${p.memberName}?'),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx, false),
+                              child: const Text('Cancel'),
+                            ),
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppTheme.danger),
+                              onPressed: () => Navigator.pop(ctx, true),
+                              child: const Text('Delete'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (ok == true) {
+                        await state.deletePayment(p.id);
+                      }
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
       ],

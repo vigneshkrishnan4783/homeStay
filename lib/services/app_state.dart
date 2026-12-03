@@ -773,6 +773,17 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> deletePayment(String paymentId) async {
+    _payments.removeWhere((p) => p.id == paymentId);
+    await _saveToLocalCache();
+    if (_db != null) {
+      try {
+        await _db!.collection('payments').doc(paymentId).delete();
+      } catch (_) {}
+    }
+    notifyListeners();
+  }
+
   // ---------------- COMPLAINTS (WHATSAPP-STYLE CHAT) ----------------
 
   Future<void> createComplaint({
