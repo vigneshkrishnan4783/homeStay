@@ -12,10 +12,15 @@ import 'services/network_service.dart';
 final GlobalKey<ScaffoldMessengerState> rootScaffoldMessengerKey =
     GlobalKey<ScaffoldMessengerState>();
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final appState = AppState();
+  // Restore local login session immediately (<10ms, no network) so F5 refresh stays on Home Page
+  await appState.restoreSessionImmediately().timeout(
+        const Duration(milliseconds: 500),
+        onTimeout: () {},
+      );
   final networkService = NetworkService.instance;
 
   networkService.onQualityAlert = (quality, message) {

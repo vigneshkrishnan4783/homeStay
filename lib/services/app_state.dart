@@ -97,9 +97,15 @@ class AppState extends ChangeNotifier {
   FirebaseFirestore? get _db =>
       _firebaseReady ? FirebaseFirestore.instance : null;
 
+  Future<void> restoreSessionImmediately() async {
+    await _loadFromLocalCache();
+    notifyListeners();
+  }
+
   Future<void> initialize({required bool firebaseInitialized}) async {
     _firebaseReady = firebaseInitialized && DefaultFirebaseOptions.isConfigured;
     await _loadFromLocalCache();
+    notifyListeners();
     if (_firebaseReady) {
       await _loadFromFirestore();
       await _saveToLocalCache();
@@ -180,13 +186,19 @@ class AppState extends ChangeNotifier {
       // Restore login session across browser refresh
       final savedRole = prefs.getString('session_role');
       final savedMemberId = prefs.getString('session_member_id');
+      final savedMemberJson = prefs.getString('session_member_json');
       if (savedRole == 'admin') {
         _role = UserRole.admin;
-      } else if (savedRole == 'member' &&
-          savedMemberId != null &&
-          _members.any((m) => m.id == savedMemberId)) {
-        _role = UserRole.member;
-        _loggedInMemberId = savedMemberId;
+      } else if (savedRole == 'member' && savedMemberId != null) {
+        if (!_members.any((m) => m.id == savedMemberId) &&
+            savedMemberJson != null) {
+          final map = Map<String, dynamic>.from(jsonDecode(savedMemberJson));
+          _members.add(Member.fromMap(savedMemberId, map));
+        }
+        if (_members.any((m) => m.id == savedMemberId)) {
+          _role = UserRole.member;
+          _loggedInMemberId = savedMemberId;
+        }
       }
     } catch (e) {
       debugPrint('Local cache load error: $e');
@@ -429,6 +441,10 @@ class AppState extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('session_role', 'member');
       await prefs.setString('session_member_id', match.id);
+      await prefs.setString(
+        'session_member_json',
+        jsonEncode({'id': match.id, ...match.toMap()}),
+      );
       notifyListeners();
       return match;
     } catch (_) {
@@ -502,6 +518,7 @@ class AppState extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('session_role');
     await prefs.remove('session_member_id');
+    await prefs.remove('session_member_json');
     notifyListeners();
   }
 

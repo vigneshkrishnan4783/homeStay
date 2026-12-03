@@ -55,8 +55,8 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
     final picker = ImagePicker();
     final file = await picker.pickImage(
       source: ImageSource.gallery,
-      maxWidth: 900,
-      imageQuality: 75,
+      maxWidth: 480,
+      imageQuality: 55,
     );
     if (file == null) return null;
     final bytes = await file.readAsBytes();
