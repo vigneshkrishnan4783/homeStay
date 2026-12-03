@@ -54,6 +54,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  final List<Map<String, dynamic>> _admins = [];
   final List<Hostel> _hostels = [];
   final List<Member> _members = [];
   final List<RentPayment> _payments = [];
@@ -61,6 +62,7 @@ class AppState extends ChangeNotifier {
   final List<Complaint> _complaints = [];
   final List<ReminderAlert> _triggeredReminders = [];
 
+  List<Map<String, dynamic>> get admins => List.unmodifiable(_admins);
   List<Hostel> get hostels => List.unmodifiable(_hostels);
   List<Member> get members => List.unmodifiable(_members);
   List<RentPayment> get payments => List.unmodifiable(_payments);
@@ -86,6 +88,7 @@ class AppState extends ChangeNotifier {
   Future<void> _saveToLocalCache() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('cache_admins', jsonEncode(_admins));
       await prefs.setString(
         'cache_hostels',
         jsonEncode(_hostels.map((e) => {'id': e.id, ...e.toMap()}).toList()),
@@ -111,6 +114,11 @@ class AppState extends ChangeNotifier {
   Future<void> _loadFromLocalCache() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      final aStr = prefs.getString('cache_admins');
+      if (aStr != null && _admins.isEmpty) {
+        final list = jsonDecode(aStr) as List;
+        _admins.addAll(list.map((e) => Map<String, dynamic>.from(e)));
+      }
       final hStr = prefs.getString('cache_hostels');
       if (hStr != null && _hostels.isEmpty) {
         final list = jsonDecode(hStr) as List;
@@ -145,6 +153,14 @@ class AppState extends ChangeNotifier {
     final db = _db;
     if (db == null) return;
     try {
+      final aSnap = await db
+          .collection('admins')
+          .get()
+          .timeout(const Duration(seconds: 4));
+      _admins
+        ..clear()
+        ..addAll(aSnap.docs.map((d) => {'id': d.id, ...d.data()}));
+
       final hSnap = await db
           .collection('hostels')
           .get()
@@ -191,21 +207,78 @@ class AppState extends ChangeNotifier {
 
   // ---------------- AUTH ----------------
 
-  Future<bool> loginAsAdmin(String pin) async {
-    if (pin.trim() == '1234' || pin.trim() == 'admin123') {
-      if (_firebaseReady) {
-        try {
-          if (FirebaseAuth.instance.currentUser == null) {
-            await FirebaseAuth.instance.signInAnonymously();
-          }
-        } catch (_) {}
-      }
-      _role = UserRole.admin;
-      _loggedInMemberId = null;
-      notifyListeners();
-      return true;
+  Future<bool> registerAdmin({
+    required String name,
+    required String phone,
+    required String password,
+  }) async {
+    final cleanPhone = phone.trim();
+    if (_admins.any((a) => a['phone'] == cleanPhone)) {
+      return false;
     }
-    return false;
+    final admin = {
+      'id': _uuid.v4(),
+      'name': name.trim(),
+      'phone': cleanPhone,
+      'password': password,
+      'createdAt': DateTime.now().toIso8601String(),
+    };
+    _admins.add(admin);
+    await _saveToLocalCache();
+    if (_db != null) {
+      try {
+        await _db!
+            .collection('admins')
+            .doc(admin['id'] as String)
+            .set(admin);
+      } catch (_) {}
+    }
+    _role = UserRole.admin;
+    _loggedInMemberId = null;
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> loginAdmin({
+    required String phone,
+    required String password,
+  }) async {
+    final cleanPhone = phone.trim();
+    final match = _admins.any(
+      (a) => a['phone'] == cleanPhone && a['password'] == password,
+    );
+    if (!match) return false;
+    if (_firebaseReady) {
+      try {
+        if (FirebaseAuth.instance.currentUser == null) {
+          await FirebaseAuth.instance.signInAnonymously();
+        }
+      } catch (_) {}
+    }
+    _role = UserRole.admin;
+    _loggedInMemberId = null;
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> resetAdminPassword({
+    required String phone,
+    required String newPassword,
+  }) async {
+    final idx = _admins.indexWhere((a) => a['phone'] == phone.trim());
+    if (idx == -1) return false;
+    _admins[idx]['password'] = newPassword;
+    await _saveToLocalCache();
+    if (_db != null) {
+      try {
+        await _db!
+            .collection('admins')
+            .doc(_admins[idx]['id'] as String)
+            .update({'password': newPassword});
+      } catch (_) {}
+    }
+    notifyListeners();
+    return true;
   }
 
   Future<Member?> loginAsMember(String phoneOrUniqueId,

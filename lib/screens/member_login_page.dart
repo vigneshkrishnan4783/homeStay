@@ -1,5 +1,5 @@
+import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -9,6 +9,7 @@ import '../core/theme/app_theme.dart';
 import '../models/hostel_model.dart';
 import '../models/member_model.dart';
 import '../services/app_state.dart';
+import '../services/otp_service.dart';
 
 enum _MemberAuthMode { login, register, forgotPassword }
 
@@ -44,7 +45,7 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
   String? _profilePhotoDataUrl;
   String? _idFrontDataUrl;
   String? _idBackDataUrl;
-  String? _generatedOtp;
+  OtpSendResult? _regOtpResult;
 
   // Forgot password state
   final _fpPhoneCtrl = TextEditingController();
@@ -52,10 +53,15 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
   final _fpNewPassCtrl = TextEditingController();
   bool _fpOtpSent = false;
   bool _fpOtpVerified = false;
-  String? _fpGeneratedOtp;
+  OtpSendResult? _fpOtpResult;
+
+  // 20-second OTP countdown timer
+  Timer? _otpTimer;
+  int _secondsLeft = 0;
 
   @override
   void dispose() {
+    _otpTimer?.cancel();
     _loginPhoneCtrl.dispose();
     _loginPassCtrl.dispose();
     _nameCtrl.dispose();
@@ -83,18 +89,33 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
     return 'data:image/jpeg;base64,${base64Encode(bytes)}';
   }
 
-  String _sendOtpTo(String tenDigitPhone) {
-    final code = (100000 + Random().nextInt(900000)).toString();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 10),
-        backgroundColor: AppTheme.primary,
-        content: Text(
-          'OTP sent to +91 $tenDigitPhone: $code',
-        ),
-      ),
-    );
-    return code;
+  void _start20SecTimer() {
+    _otpTimer?.cancel();
+    setState(() => _secondsLeft = 20);
+    _otpTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      if (_secondsLeft <= 1) {
+        t.cancel();
+        setState(() => _secondsLeft = 0);
+      } else {
+        setState(() => _secondsLeft--);
+      }
+    });
+  }
+
+  Future<void> _sendRegOtp() async {
+    setState(() => _loading = true);
+    final res = await OtpService.sendOtp(_phoneCtrl.text.trim());
+    if (!mounted) return;
+    _start20SecTimer();
+    setState(() {
+      _regOtpResult = res;
+      _regStep = 1;
+      _loading = false;
+    });
   }
 
   Future<void> _handleLogin() async {
@@ -122,7 +143,7 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
     }
   }
 
-  void _proceedRegStep1ToOtp() {
+  Future<void> _proceedRegStep1ToOtp() async {
     if (!_regFormKey.currentState!.validate()) return;
     if (_selectedHostel == null) {
       _showError('Homestay selection is mandatory.');
@@ -136,17 +157,25 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
       _showError('Both Front and Back photos of $_idProofType are mandatory.');
       return;
     }
-    setState(() {
-      _generatedOtp = _sendOtpTo(_phoneCtrl.text.trim());
-      _regStep = 1;
-    });
+    await _sendRegOtp();
   }
 
-  void _verifyRegOtp() {
-    if (_otpCtrl.text.trim() != _generatedOtp) {
+  Future<void> _verifyRegOtp() async {
+    if (_regOtpResult == null) return;
+    if (_secondsLeft == 0) {
+      _showError('OTP expired (20s). Please tap Resend OTP.');
+      return;
+    }
+    final ok = await OtpService.verifyOtp(
+      sent: _regOtpResult!,
+      enteredCode: _otpCtrl.text,
+    );
+    if (!mounted) return;
+    if (!ok) {
       _showError('Invalid OTP. Please enter the 6-digit code.');
       return;
     }
+    _otpTimer?.cancel();
     setState(() => _regStep = 2);
   }
 
@@ -342,7 +371,7 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
           SizedBox(
             width: double.infinity,
             child: ElevatedButton(
-              onPressed: () {
+              onPressed: () async {
                 final phone = _fpPhoneCtrl.text.trim();
                 if (phone.length != 10) {
                   _showError('Enter 10-digit mobile number.');
@@ -353,8 +382,11 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
                   _showError('Mobile number not registered.');
                   return;
                 }
+                final res = await OtpService.sendOtp(phone);
+                if (!mounted) return;
+                _start20SecTimer();
                 setState(() {
-                  _fpGeneratedOtp = _sendOtpTo(phone);
+                  _fpOtpResult = res;
                   _fpOtpSent = true;
                 });
               },
@@ -362,6 +394,28 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
             ),
           ),
         if (_fpOtpSent && !_fpOtpVerified) ...[
+          if (_fpOtpResult != null)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(
+                color: AppTheme.accentLight,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(_fpOtpResult!.statusMessage,
+                  style: const TextStyle(fontSize: 12)),
+            ),
+          Text(
+            _secondsLeft > 0
+                ? 'OTP expires in $_secondsLeft s'
+                : 'OTP expired — tap Resend OTP',
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: _secondsLeft > 0 ? AppTheme.accent : AppTheme.danger,
+            ),
+          ),
+          const SizedBox(height: 8),
           TextField(
             controller: _fpOtpCtrl,
             keyboardType: TextInputType.number,
@@ -371,15 +425,39 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
           SizedBox(
             width: double.infinity,
             child: ElevatedButton(
-              onPressed: () {
-                if (_fpOtpCtrl.text.trim() != _fpGeneratedOtp) {
+              onPressed: () async {
+                if (_secondsLeft == 0) {
+                  _showError('OTP expired. Tap Resend OTP.');
+                  return;
+                }
+                final ok = await OtpService.verifyOtp(
+                  sent: _fpOtpResult!,
+                  enteredCode: _fpOtpCtrl.text,
+                );
+                if (!mounted) return;
+                if (!ok) {
                   _showError('Invalid OTP');
                   return;
                 }
+                _otpTimer?.cancel();
                 setState(() => _fpOtpVerified = true);
               },
               child: const Text('Verify OTP'),
             ),
+          ),
+          TextButton(
+            onPressed: _secondsLeft == 0
+                ? () async {
+                    final res =
+                        await OtpService.sendOtp(_fpPhoneCtrl.text.trim());
+                    if (!mounted) return;
+                    _start20SecTimer();
+                    setState(() => _fpOtpResult = res);
+                  }
+                : null,
+            child: Text(_secondsLeft == 0
+                ? 'Resend OTP'
+                : 'Resend OTP (${_secondsLeft}s)'),
           ),
         ],
         if (_fpOtpVerified) ...[
@@ -438,6 +516,30 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
           const SizedBox(height: 10),
           Text('Verify Mobile: +91 ${_phoneCtrl.text.trim()}',
               style: const TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 10),
+          if (_regOtpResult != null)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppTheme.accentLight,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                _regOtpResult!.statusMessage,
+                style: const TextStyle(fontSize: 12, color: AppTheme.primary),
+              ),
+            ),
+          const SizedBox(height: 10),
+          Text(
+            _secondsLeft > 0
+                ? 'OTP expires in $_secondsLeft s'
+                : 'OTP expired — tap Resend OTP',
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: _secondsLeft > 0 ? AppTheme.accent : AppTheme.danger,
+            ),
+          ),
           const SizedBox(height: 14),
           TextField(
             controller: _otpCtrl,
@@ -453,9 +555,10 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
             ),
           ),
           TextButton(
-            onPressed: () =>
-                setState(() => _generatedOtp = _sendOtpTo(_phoneCtrl.text.trim())),
-            child: const Text('Resend OTP'),
+            onPressed: _secondsLeft == 0 ? _sendRegOtp : null,
+            child: Text(_secondsLeft == 0
+                ? 'Resend OTP'
+                : 'Resend OTP (${_secondsLeft}s)'),
           ),
         ],
       );

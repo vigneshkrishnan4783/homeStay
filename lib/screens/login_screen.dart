@@ -19,45 +19,55 @@ class LoginScreen extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: AppTheme.accentLight,
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(18),
                   ),
                   child: const Icon(
                     Icons.apartment_rounded,
-                    size: 46,
+                    size: 40,
                     color: AppTheme.accent,
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
                 const Text(
                   'Nakshatra Homestay',
                   style: TextStyle(
-                    fontSize: 28,
+                    fontSize: 26,
                     fontWeight: FontWeight.bold,
                     color: Colors.white,
                   ),
                 ),
-                const SizedBox(height: 36),
-                _RoleCard(
-                  icon: Icons.admin_panel_settings_rounded,
-                  title: 'Owner',
-                  accentColor: AppTheme.accent,
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const OwnerLoginPage()),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _RoleCard(
-                  icon: Icons.person_rounded,
-                  title: 'Member',
-                  accentColor: const Color(0xFF38BDF8),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const MemberLoginPage()),
-                  ),
+                const SizedBox(height: 32),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _CompactRoleButton(
+                        icon: Icons.admin_panel_settings_rounded,
+                        label: 'Owner',
+                        accentColor: AppTheme.accent,
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const OwnerLoginPage()),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: _CompactRoleButton(
+                        icon: Icons.person_rounded,
+                        label: 'Member',
+                        accentColor: const Color(0xFF0284C7),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const MemberLoginPage()),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -68,15 +78,15 @@ class LoginScreen extends StatelessWidget {
   }
 }
 
-class _RoleCard extends StatelessWidget {
+class _CompactRoleButton extends StatelessWidget {
   final IconData icon;
-  final String title;
+  final String label;
   final Color accentColor;
   final VoidCallback onTap;
 
-  const _RoleCard({
+  const _CompactRoleButton({
     required this.icon,
-    required this.title,
+    required this.label,
     required this.accentColor,
     required this.onTap,
   });
@@ -84,36 +94,30 @@ class _RoleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      elevation: 6,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      elevation: 4,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-          child: Row(
+          padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: accentColor.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(14),
-                ),
+              CircleAvatar(
+                radius: 26,
+                backgroundColor: accentColor.withValues(alpha: 0.14),
                 child: Icon(icon, size: 28, color: accentColor),
               ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.primary,
-                  ),
+              const SizedBox(height: 10),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.primary,
                 ),
               ),
-              const Icon(Icons.arrow_forward_ios,
-                  size: 16, color: AppTheme.textSecondary),
             ],
           ),
         ),
