@@ -140,56 +140,7 @@ class _MemberHomeRentTab extends StatelessWidget {
               title: Text('Pending Owner Verification',
                   style: TextStyle(fontWeight: FontWeight.bold)),
               subtitle: Text(
-                  'Your KYC & details are sent to the Owner. You will receive a Welcome message on WhatsApp once verified.'),
-            ),
-          ),
-        // Push Notification Permission Banner (Web + Android + iOS)
-        if (member.fcmToken == null)
-          Card(
-            color: AppTheme.accentLight,
-            child: ListTile(
-              leading: const Icon(Icons.notifications_active,
-                  color: AppTheme.accent),
-              title: const Text('Enable Rent Reminders',
-                  style: TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: const Text(
-                  'Allow notifications once to get reminded 1 day before & on your rent due date.'),
-              trailing: ElevatedButton(
-                onPressed: () async {
-                  final token = await NotificationService.instance
-                      .requestPermissionAndGetToken(
-                    firebaseReady: state.firebaseReady,
-                  );
-                  if (token != null) {
-                    await state.saveMemberFcmToken(member.id, token);
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                              'Notifications enabled! Reminders will be sent automatically.'),
-                        ),
-                      );
-                    }
-                  }
-                },
-                child: const Text('Allow'),
-              ),
-            ),
-          ),
-        if (member.fcmToken != null)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 10),
-            child: Row(
-              children: [
-                Icon(Icons.lock, color: AppTheme.success, size: 16),
-                SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Notifications & File Access Granted (Locked • Cannot be deleted)',
-                    style: TextStyle(fontSize: 12, color: AppTheme.success),
-                  ),
-                ),
-              ],
+                  'Your KYC & details are sent to the Owner for verification.'),
             ),
           ),
 
@@ -282,28 +233,9 @@ class _MemberHomeRentTab extends StatelessWidget {
                                     'Your rent payment has been recorded.',
                                   ),
                                   actions: [
-                                    TextButton(
+                                    ElevatedButton(
                                       onPressed: () => Navigator.pop(ctx),
-                                      child: const Text('Close'),
-                                    ),
-                                    ElevatedButton.icon(
-                                      onPressed: () async {
-                                        await WhatsAppService
-                                            .sendPaymentConfirmation(
-                                          phone: state.ownerWhatsAppPhone
-                                                  .isNotEmpty
-                                              ? state.ownerWhatsAppPhone
-                                              : member.phone,
-                                          memberName: member.name,
-                                          hostelName: member.hostelName,
-                                          amount: member.monthlyRent,
-                                          transactionId: result.transactionId,
-                                          cycleLabel: 'Cycle #$cycleIdx',
-                                        );
-                                        if (ctx.mounted) Navigator.pop(ctx);
-                                      },
-                                      icon: const Icon(Icons.chat, size: 16),
-                                      label: const Text('Send Receipt'),
+                                      child: const Text('Done'),
                                     ),
                                   ],
                                 ),

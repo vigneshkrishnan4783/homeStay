@@ -207,6 +207,23 @@ class AppState extends ChangeNotifier {
 
   // ---------------- AUTH ----------------
 
+  static const String staticOwnerPassword = r'admin@123';
+
+  Future<bool> loginAdminWithStaticPassword(String password) async {
+    if (password.trim() != staticOwnerPassword) return false;
+    if (_firebaseReady) {
+      try {
+        if (FirebaseAuth.instance.currentUser == null) {
+          await FirebaseAuth.instance.signInAnonymously();
+        }
+      } catch (_) {}
+    }
+    _role = UserRole.admin;
+    _loggedInMemberId = null;
+    notifyListeners();
+    return true;
+  }
+
   Future<bool> registerAdmin({
     required String name,
     required String phone,

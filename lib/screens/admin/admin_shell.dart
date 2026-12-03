@@ -47,7 +47,7 @@ class _AdminShellState extends State<AdminShell> {
           children: [
             Icon(Icons.apartment_rounded, color: AppTheme.accent),
             SizedBox(width: 10),
-            Text('Nakshatra Homestay • Admin'),
+            Text('Nakshatra PG & Hostel • Admin'),
           ],
         ),
         actions: [
@@ -186,107 +186,6 @@ class _AdminOverviewTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // Demo Date Simulator & Reminder Trigger
-        Card(
-          color: AppTheme.primary,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.notifications_active,
-                        color: AppTheme.accent),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Dynamic Rent Reminder Engine (${DateFormat('dd MMM yyyy').format(state.effectiveDate)})',
-                        style: const TextStyle(
-                            color: Colors.white, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.accent,
-                        foregroundColor: Colors.white,
-                      ),
-                      onPressed: () {
-                        final alerts = state.runDueReminderCheck();
-                        showDialog(
-                          context: context,
-                          builder: (ctx) => AlertDialog(
-                            title: Text('Reminders Checked (${alerts.length})'),
-                            content: alerts.isEmpty
-                                ? const Text(
-                                    'No reminders due on this date. Try picking a due date or 1 day before via "Simulate Date".')
-                                : SizedBox(
-                                    width: 360,
-                                    child: ListView.builder(
-                                      shrinkWrap: true,
-                                      itemCount: alerts.length,
-                                      itemBuilder: (_, i) {
-                                        final a = alerts[i];
-                                        return ListTile(
-                                          leading: Icon(
-                                            a.type == 'before_due'
-                                                ? Icons.alarm
-                                                : Icons.warning_amber,
-                                            color: AppTheme.accent,
-                                          ),
-                                          title: Text(
-                                              '${a.memberName} (${a.hostelName})'),
-                                          subtitle: Text(a.body),
-                                        );
-                                      },
-                                    ),
-                                  ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(ctx),
-                                child: const Text('OK'),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.send_to_mobile, size: 18),
-                      label: const Text('Run Reminder Check'),
-                    ),
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        side: const BorderSide(color: Colors.white38),
-                      ),
-                      onPressed: () async {
-                        final picked = await showDatePicker(
-                          context: context,
-                          initialDate: state.effectiveDate,
-                          firstDate: DateTime(2025),
-                          lastDate: DateTime(2028),
-                        );
-                        if (picked != null) {
-                          state.setSimulatedDate(picked);
-                        }
-                      },
-                      icon: const Icon(Icons.calendar_today, size: 16),
-                      label: const Text('Simulate Date (Jan 4 / Jan 5)'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-
         // Summary KPI Cards
         GridView.count(
           crossAxisCount: MediaQuery.of(context).size.width > 700 ? 4 : 2,
@@ -311,52 +210,7 @@ class _AdminOverviewTab extends StatelessWidget {
         ),
         const SizedBox(height: 20),
 
-        // Owner WhatsApp Number Setting + New Member Verification Alerts
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.chat, color: AppTheme.success),
-            title: Text(
-              state.ownerWhatsAppPhone.isEmpty
-                  ? 'Set Owner WhatsApp Number'
-                  : 'Owner WhatsApp: ${state.ownerWhatsAppPhone}',
-            ),
-            subtitle: const Text(
-                'Member delay reasons & alerts will open this WhatsApp number.'),
-            trailing: TextButton(
-              onPressed: () async {
-                final ctrl =
-                    TextEditingController(text: state.ownerWhatsAppPhone);
-                await showDialog(
-                  context: context,
-                  builder: (ctx) => AlertDialog(
-                    title: const Text('Owner WhatsApp Number'),
-                    content: TextField(
-                      controller: ctrl,
-                      keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(
-                          labelText: '10-digit WhatsApp Number'),
-                    ),
-                    actions: [
-                      TextButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          child: const Text('Cancel')),
-                      ElevatedButton(
-                        onPressed: () async {
-                          await state.setOwnerWhatsAppPhone(ctrl.text);
-                          if (ctx.mounted) Navigator.pop(ctx);
-                        },
-                        child: const Text('Save'),
-                      ),
-                    ],
-                  ),
-                );
-              },
-              child: const Text('Edit'),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-
+        // New Member Verification Alerts
         if (unverifiedMembers.isNotEmpty) ...[
           const Text(
             'New Member Verification Alerts',
@@ -374,7 +228,7 @@ class _AdminOverviewTab extends StatelessWidget {
                 ),
                 title: Text('New Member in ${um.hostelName}!'),
                 subtitle: Text(
-                    '${um.name} (${um.phone}) • Room ${um.roomNumber}\nTap to inspect KYC or Verify & Send Welcome on WhatsApp'),
+                    '${um.name} (+91 ${um.phone})\nTap to inspect KYC or click Verify'),
                 isThreeLine: true,
                 onTap: () => Navigator.push(
                   context,
@@ -384,12 +238,6 @@ class _AdminOverviewTab extends StatelessWidget {
                 trailing: ElevatedButton(
                   onPressed: () async {
                     await state.verifyMemberByAdmin(um.id);
-                    await WhatsAppService.sendWelcomeMessage(
-                      memberPhone: um.phone,
-                      memberName: um.name,
-                      hostelName: um.hostelName,
-                      uniqueId: um.uniqueId,
-                    );
                   },
                   child: const Text('Verify'),
                 ),

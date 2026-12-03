@@ -73,7 +73,7 @@ class NakshatraHomestayApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Nakshatra Homestay',
+      title: 'Nakshatra PG & Hostel',
       debugShowCheckedModeBanner: false,
       scaffoldMessengerKey: rootScaffoldMessengerKey,
       theme: AppTheme.lightTheme,

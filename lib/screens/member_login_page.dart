@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,10 +8,6 @@ import '../core/theme/app_theme.dart';
 import '../models/hostel_model.dart';
 import '../models/member_model.dart';
 import '../services/app_state.dart';
-import '../services/otp_service.dart';
-import '../services/whatsapp_service.dart';
-
-enum _MemberAuthMode { login, register, forgotPassword }
 
 class MemberLoginPage extends StatefulWidget {
   const MemberLoginPage({super.key});
@@ -22,7 +17,7 @@ class MemberLoginPage extends StatefulWidget {
 }
 
 class _MemberLoginPageState extends State<MemberLoginPage> {
-  _MemberAuthMode _mode = _MemberAuthMode.login;
+  bool _isNewMember = false;
 
   // Login controllers
   final _loginPhoneCtrl = TextEditingController();
@@ -30,51 +25,29 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
   String? _loginError;
   bool _loading = false;
 
-  // Registration Step: 0 = Details & KYC, 1 = OTP Verify, 2 = Create Password
-  int _regStep = 0;
+  // Registration controllers (Simple single password, no OTP)
   final _regFormKey = GlobalKey<FormState>();
   final _nameCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
   final _addressCtrl = TextEditingController();
   final _stayReasonCtrl = TextEditingController();
-  final _otpCtrl = TextEditingController();
-  final _newPassCtrl = TextEditingController();
-  final _confirmPassCtrl = TextEditingController();
+  final _passCtrl = TextEditingController();
 
   Hostel? _selectedHostel;
   String _idProofType = 'Aadhaar Card';
   String? _profilePhotoDataUrl;
   String? _idFrontDataUrl;
   String? _idBackDataUrl;
-  OtpSendResult? _regOtpResult;
-
-  // Forgot password state
-  final _fpPhoneCtrl = TextEditingController();
-  final _fpOtpCtrl = TextEditingController();
-  final _fpNewPassCtrl = TextEditingController();
-  bool _fpOtpSent = false;
-  bool _fpOtpVerified = false;
-  OtpSendResult? _fpOtpResult;
-
-  // 20-second OTP countdown timer
-  Timer? _otpTimer;
-  int _secondsLeft = 0;
 
   @override
   void dispose() {
-    _otpTimer?.cancel();
     _loginPhoneCtrl.dispose();
     _loginPassCtrl.dispose();
     _nameCtrl.dispose();
     _phoneCtrl.dispose();
     _addressCtrl.dispose();
     _stayReasonCtrl.dispose();
-    _otpCtrl.dispose();
-    _newPassCtrl.dispose();
-    _confirmPassCtrl.dispose();
-    _fpPhoneCtrl.dispose();
-    _fpOtpCtrl.dispose();
-    _fpNewPassCtrl.dispose();
+    _passCtrl.dispose();
     super.dispose();
   }
 
@@ -88,35 +61,6 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
     if (file == null) return null;
     final bytes = await file.readAsBytes();
     return 'data:image/jpeg;base64,${base64Encode(bytes)}';
-  }
-
-  void _start20SecTimer() {
-    _otpTimer?.cancel();
-    setState(() => _secondsLeft = 20);
-    _otpTimer = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (!mounted) {
-        t.cancel();
-        return;
-      }
-      if (_secondsLeft <= 1) {
-        t.cancel();
-        setState(() => _secondsLeft = 0);
-      } else {
-        setState(() => _secondsLeft--);
-      }
-    });
-  }
-
-  Future<void> _sendRegOtp() async {
-    setState(() => _loading = true);
-    final res = await OtpService.sendOtp(_phoneCtrl.text.trim());
-    if (!mounted) return;
-    _start20SecTimer();
-    setState(() {
-      _regOtpResult = res;
-      _regStep = 1;
-      _loading = false;
-    });
   }
 
   Future<void> _handleLogin() async {
@@ -144,10 +88,10 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
     }
   }
 
-  Future<void> _proceedRegStep1ToOtp() async {
+  Future<void> _handleRegisterAndLogin() async {
     if (!_regFormKey.currentState!.validate()) return;
     if (_selectedHostel == null) {
-      _showError('Homestay selection is mandatory.');
+      _showError('PG / Hostel selection is mandatory.');
       return;
     }
     if (_profilePhotoDataUrl == null) {
@@ -158,50 +102,18 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
       _showError('Both Front and Back photos of $_idProofType are mandatory.');
       return;
     }
-    await _sendRegOtp();
-  }
-
-  Future<void> _verifyRegOtp() async {
-    if (_regOtpResult == null) return;
-    if (_secondsLeft == 0) {
-      _showError('OTP expired (20s). Please tap Resend OTP.');
-      return;
-    }
-    final ok = await OtpService.verifyOtp(
-      sent: _regOtpResult!,
-      enteredCode: _otpCtrl.text,
-    );
-    if (!mounted) return;
-    if (!ok) {
-      _showError('Invalid OTP. Please enter the 6-digit code.');
-      return;
-    }
-    _otpTimer?.cancel();
-    setState(() => _regStep = 2);
-  }
-
-  Future<void> _completeRegistration() async {
-    final p1 = _newPassCtrl.text.trim();
-    final p2 = _confirmPassCtrl.text.trim();
-    if (p1.length < 4) {
-      _showError('Password must be at least 4 characters.');
-      return;
-    }
-    if (p1 != p2) {
-      _showError('Passwords do not match.');
-      return;
-    }
 
     setState(() => _loading = true);
     final state = context.read<AppState>();
     final uid = state.generateUniqueId(_selectedHostel!.name);
+    final password = _passCtrl.text.trim();
 
     final newMember = Member(
       id: const Uuid().v4(),
       uniqueId: uid,
       name: _nameCtrl.text.trim(),
       phone: _phoneCtrl.text.trim(),
-      password: p1,
+      password: password,
       address: _addressCtrl.text.trim(),
       stayReason: _stayReasonCtrl.text.trim(),
       hostelId: _selectedHostel!.id,
@@ -217,7 +129,7 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
     );
 
     await state.addMember(newMember);
-    await state.loginAsMember(newMember.phone, password: p1);
+    await state.loginAsMember(newMember.phone, password: password);
     if (!mounted) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
@@ -248,36 +160,30 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    SegmentedButton<_MemberAuthMode>(
+                    SegmentedButton<bool>(
                       segments: const [
                         ButtonSegment(
-                          value: _MemberAuthMode.login,
+                          value: false,
                           label: Text('Existing Member'),
                           icon: Icon(Icons.login),
                         ),
                         ButtonSegment(
-                          value: _MemberAuthMode.register,
+                          value: true,
                           label: Text('New Member'),
                           icon: Icon(Icons.person_add),
                         ),
                       ],
-                      selected: {
-                        _mode == _MemberAuthMode.forgotPassword
-                            ? _MemberAuthMode.login
-                            : _mode
-                      },
+                      selected: {_isNewMember},
                       onSelectionChanged: (s) => setState(() {
-                        _mode = s.first;
-                        _regStep = 0;
+                        _isNewMember = s.first;
                         _loginError = null;
                       }),
                     ),
                     const SizedBox(height: 20),
-                    if (_mode == _MemberAuthMode.login) _buildLoginForm(),
-                    if (_mode == _MemberAuthMode.forgotPassword)
-                      _buildForgotPasswordForm(state),
-                    if (_mode == _MemberAuthMode.register)
-                      _buildRegistrationFlow(state),
+                    if (!_isNewMember)
+                      _buildLoginForm()
+                    else
+                      _buildRegisterForm(state),
                   ],
                 ),
               ),
@@ -319,11 +225,23 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
         Align(
           alignment: Alignment.centerRight,
           child: TextButton(
-            onPressed: () => setState(() {
-              _mode = _MemberAuthMode.forgotPassword;
-              _fpOtpSent = false;
-              _fpOtpVerified = false;
-            }),
+            onPressed: () {
+              showDialog(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('Forgot Password?'),
+                  content: const Text(
+                    'Please contact the PG Owner to view or reset your password from the Owner Dashboard.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('OK'),
+                    ),
+                  ],
+                ),
+              );
+            },
             child: const Text('Forgot Password?'),
           ),
         ),
@@ -344,269 +262,17 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
     );
   }
 
-  Widget _buildForgotPasswordForm(AppState state) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('Reset Password via Mobile OTP',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _fpPhoneCtrl,
-          keyboardType: TextInputType.number,
-          enabled: !_fpOtpVerified,
-          inputFormatters: [
-            FilteringTextInputFormatter.digitsOnly,
-            LengthLimitingTextInputFormatter(10),
-          ],
-          decoration: const InputDecoration(
-            labelText: 'Registered Mobile Number *',
-            prefixText: '+91 ',
-            prefixStyle:
-                TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primary),
-            prefixIcon: Icon(Icons.phone_android),
-          ),
-        ),
-        const SizedBox(height: 12),
-        if (!_fpOtpSent)
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: () async {
-                final phone = _fpPhoneCtrl.text.trim();
-                if (phone.length != 10) {
-                  _showError('Enter 10-digit mobile number.');
-                  return;
-                }
-                final exists = state.members.any((m) => m.phone == phone);
-                if (!exists) {
-                  _showError('Mobile number not registered.');
-                  return;
-                }
-                final res = await OtpService.sendOtp(phone);
-                if (!mounted) return;
-                _start20SecTimer();
-                setState(() {
-                  _fpOtpResult = res;
-                  _fpOtpSent = true;
-                });
-              },
-              child: const Text('Send OTP'),
-            ),
-          ),
-        if (_fpOtpSent && !_fpOtpVerified) ...[
-          if (_fpOtpResult != null)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(10),
-              margin: const EdgeInsets.only(bottom: 10),
-              decoration: BoxDecoration(
-                color: AppTheme.accentLight,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(_fpOtpResult!.statusMessage,
-                  style: const TextStyle(fontSize: 12)),
-            ),
-          Text(
-            _secondsLeft > 0
-                ? 'OTP expires in $_secondsLeft s'
-                : 'OTP expired — tap Resend OTP',
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              color: _secondsLeft > 0 ? AppTheme.accent : AppTheme.danger,
-            ),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _fpOtpCtrl,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Enter 6-digit OTP'),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: () async {
-                if (_secondsLeft == 0) {
-                  _showError('OTP expired. Tap Resend OTP.');
-                  return;
-                }
-                final ok = await OtpService.verifyOtp(
-                  sent: _fpOtpResult!,
-                  enteredCode: _fpOtpCtrl.text,
-                );
-                if (!mounted) return;
-                if (!ok) {
-                  _showError('Invalid OTP');
-                  return;
-                }
-                _otpTimer?.cancel();
-                setState(() => _fpOtpVerified = true);
-              },
-              child: const Text('Verify OTP'),
-            ),
-          ),
-          TextButton(
-            onPressed: _secondsLeft == 0
-                ? () async {
-                    final res =
-                        await OtpService.sendOtp(_fpPhoneCtrl.text.trim());
-                    if (!mounted) return;
-                    _start20SecTimer();
-                    setState(() => _fpOtpResult = res);
-                  }
-                : null,
-            child: Text(_secondsLeft == 0
-                ? 'Resend OTP'
-                : 'Resend OTP (${_secondsLeft}s)'),
-          ),
-        ],
-        if (_fpOtpVerified) ...[
-          TextField(
-            controller: _fpNewPassCtrl,
-            obscureText: true,
-            decoration: const InputDecoration(labelText: 'Create New Password'),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: () async {
-                if (_fpNewPassCtrl.text.trim().length < 4) {
-                  _showError('Password must be at least 4 characters.');
-                  return;
-                }
-                await state.resetMemberPassword(
-                  phone: _fpPhoneCtrl.text.trim(),
-                  newPassword: _fpNewPassCtrl.text.trim(),
-                );
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                      content: Text('Password updated! Please login.')),
-                );
-                setState(() => _mode = _MemberAuthMode.login);
-              },
-              child: const Text('Save New Password'),
-            ),
-          ),
-        ],
-        TextButton(
-          onPressed: () => setState(() => _mode = _MemberAuthMode.login),
-          child: const Text('Back to Login'),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildRegistrationFlow(AppState state) {
+  Widget _buildRegisterForm(AppState state) {
     if (state.hostels.isEmpty) {
       return const Padding(
         padding: EdgeInsets.all(16),
         child: Text(
-          'No homestays available yet. Owner must create a homestay first.',
+          'No PG / Hostels available yet. Please ask the Owner to add a PG first.',
           textAlign: TextAlign.center,
         ),
       );
     }
 
-    if (_regStep == 1) {
-      return Column(
-        children: [
-          const Icon(Icons.sms_outlined, size: 42, color: AppTheme.accent),
-          const SizedBox(height: 10),
-          Text('Verify Mobile: +91 ${_phoneCtrl.text.trim()}',
-              style: const TextStyle(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 10),
-          if (_regOtpResult != null)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppTheme.accentLight,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                _regOtpResult!.statusMessage,
-                style: const TextStyle(fontSize: 12, color: AppTheme.primary),
-              ),
-            ),
-          const SizedBox(height: 10),
-          Text(
-            _secondsLeft > 0
-                ? 'OTP expires in $_secondsLeft s'
-                : 'OTP expired — tap Resend OTP',
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              color: _secondsLeft > 0 ? AppTheme.accent : AppTheme.danger,
-            ),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _otpCtrl,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Enter 6-digit OTP'),
-          ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: _verifyRegOtp,
-              child: const Text('Verify OTP & Continue'),
-            ),
-          ),
-          TextButton(
-            onPressed: _secondsLeft == 0 ? _sendRegOtp : null,
-            child: Text(_secondsLeft == 0
-                ? 'Resend OTP'
-                : 'Resend OTP (${_secondsLeft}s)'),
-          ),
-          if (_regOtpResult?.fallbackCode != null)
-            TextButton.icon(
-              onPressed: () => WhatsAppService.openWhatsApp(
-                phone: _phoneCtrl.text.trim(),
-                message:
-                    'Nakshatra Homestay OTP: ${_regOtpResult!.fallbackCode}',
-              ),
-              icon: const Icon(Icons.chat, size: 16),
-              label: const Text('Open OTP in WhatsApp'),
-            ),
-        ],
-      );
-    }
-
-    if (_regStep == 2) {
-      return Column(
-        children: [
-          const Icon(Icons.lock_reset, size: 42, color: AppTheme.success),
-          const SizedBox(height: 10),
-          const Text('Create Your Password',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _newPassCtrl,
-            obscureText: true,
-            decoration: const InputDecoration(labelText: 'New Password *'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _confirmPassCtrl,
-            obscureText: true,
-            decoration: const InputDecoration(labelText: 'Confirm Password *'),
-          ),
-          const SizedBox(height: 18),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: _loading ? null : _completeRegistration,
-              child: const Text('Create Password & Login'),
-            ),
-          ),
-        ],
-      );
-    }
-
-    // Step 0: Details + Mandatory KYC Front/Back with live preview
     return Form(
       key: _regFormKey,
       child: Column(
@@ -653,7 +319,7 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
           DropdownButtonFormField<Hostel>(
             value: _selectedHostel,
             decoration:
-                const InputDecoration(labelText: 'Select Homestay *'),
+                const InputDecoration(labelText: 'Select PG / Hostel *'),
             items: state.hostels
                 .map((h) => DropdownMenuItem(
                     value: h, child: Text('${h.name} (${h.location})')))
@@ -682,7 +348,19 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
                   fontWeight: FontWeight.bold, color: AppTheme.primary),
             ),
             validator: (v) => (v == null || v.trim().length != 10)
-                ? '10-digit Indian mobile number is mandatory'
+                ? '10-digit mobile number is mandatory'
+                : null,
+          ),
+          const SizedBox(height: 10),
+          TextFormField(
+            controller: _passCtrl,
+            obscureText: true,
+            decoration: const InputDecoration(
+              labelText: 'Create Password *',
+              prefixIcon: Icon(Icons.lock_outline),
+            ),
+            validator: (v) => (v == null || v.trim().length < 4)
+                ? 'Password (min 4 chars) is mandatory'
                 : null,
           ),
           const SizedBox(height: 10),
@@ -754,8 +432,8 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
           SizedBox(
             width: double.infinity,
             child: ElevatedButton(
-              onPressed: _proceedRegStep1ToOtp,
-              child: const Text('Send OTP & Verify Mobile'),
+              onPressed: _loading ? null : _handleRegisterAndLogin,
+              child: const Text('Register & Login'),
             ),
           ),
         ],
