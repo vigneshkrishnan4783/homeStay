@@ -1,6 +1,10 @@
+import 'dart:async';
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class PaymentResult {
   final bool success;
@@ -17,16 +21,30 @@ class PaymentResult {
 }
 
 class PaymentService {
-  /// Replace with your free Razorpay Test Key ID from dashboard.razorpay.com
-  /// (e.g. `rzp_test_1DP5mmOlF5G5ag`).
-  static const String razorpayTestKey = 'YOUR_RAZORPAY_TEST_KEY';
+  static String _razorpayKey = 'YOUR_RAZORPAY_TEST_KEY';
+
+  static String get razorpayKey => _razorpayKey;
 
   static bool get hasLiveRazorpayKey =>
-      razorpayTestKey != 'YOUR_RAZORPAY_TEST_KEY' &&
-      razorpayTestKey.startsWith('rzp_');
+      _razorpayKey != 'YOUR_RAZORPAY_TEST_KEY' &&
+      _razorpayKey.startsWith('rzp_');
 
-  /// Starts Razorpay checkout on mobile if configured, or opens an interactive
-  /// Razorpay Test Mode / UPI checkout sheet for Web & Demo.
+  static Future<void> loadSavedKey() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString('razorpay_key_id');
+    if (saved != null && saved.trim().isNotEmpty) {
+      _razorpayKey = saved.trim();
+    }
+  }
+
+  static Future<void> saveRazorpayKey(String key) async {
+    _razorpayKey = key.trim();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('razorpay_key_id', _razorpayKey);
+  }
+
+  /// Launches Razorpay Checkout on Web (checkout.js), Android/iOS (razorpay_flutter),
+  /// or interactive Razorpay Test Mode Checkout when no key is configured yet.
   static Future<PaymentResult> startCheckout({
     required BuildContext context,
     required double amount,
@@ -34,16 +52,35 @@ class PaymentService {
     required String phone,
     required String description,
   }) async {
-    if (!kIsWeb && hasLiveRazorpayKey) {
-      return _launchNativeRazorpay(
-        amount: amount,
-        memberName: memberName,
-        phone: phone,
-        description: description,
+    await loadSavedKey();
+
+    if (hasLiveRazorpayKey) {
+      if (kIsWeb) {
+        return _launchWebRazorpay(
+          amount: amount,
+          memberName: memberName,
+          phone: phone,
+          description: description,
+        );
+      } else {
+        return _launchNativeRazorpay(
+          amount: amount,
+          memberName: memberName,
+          phone: phone,
+          description: description,
+        );
+      }
+    }
+
+    if (!context.mounted) {
+      return const PaymentResult(
+        success: false,
+        transactionId: '',
+        gateway: 'Razorpay',
+        errorMessage: 'Context unavailable',
       );
     }
 
-    // Interactive Razorpay / UPI Test Checkout Dialog (works on Web, Android & iOS)
     return _showTestCheckoutDialog(
       context: context,
       amount: amount,
@@ -53,6 +90,81 @@ class PaymentService {
     );
   }
 
+  static Future<PaymentResult> _launchWebRazorpay({
+    required double amount,
+    required String memberName,
+    required String phone,
+    required String description,
+  }) async {
+    final completer = Completer<PaymentResult>();
+    try {
+      final options = <String, dynamic>{
+        'key': _razorpayKey,
+        'amount': (amount * 100).round(),
+        'currency': 'INR',
+        'name': 'Nakshatra Homestay',
+        'description': description,
+        'prefill': {
+          'name': memberName,
+          'contact': '+91$phone',
+        },
+        'theme': {'color': '#0F172A'},
+        'handler': ((JSAny response) {
+          String paymentId = 'pay_rzp_${DateTime.now().millisecondsSinceEpoch}';
+          try {
+            final obj = response as JSObject;
+            final idVal = obj.getProperty('razorpay_payment_id'.toJS);
+            if (idVal != null) {
+              paymentId = (idVal as JSString).toDart;
+            }
+          } catch (_) {}
+          if (!completer.isCompleted) {
+            completer.complete(PaymentResult(
+              success: true,
+              transactionId: paymentId,
+              gateway: 'Razorpay',
+            ));
+          }
+        }).toJS,
+        'modal': {
+          'ondismiss': (() {
+            if (!completer.isCompleted) {
+              completer.complete(const PaymentResult(
+                success: false,
+                transactionId: '',
+                gateway: 'Razorpay',
+                errorMessage: 'Payment cancelled',
+              ));
+            }
+          }).toJS,
+        },
+      }.jsify();
+
+      final rzpConstructor =
+          globalContext.getProperty('Razorpay'.toJS) as JSFunction?;
+      if (rzpConstructor == null) {
+        return const PaymentResult(
+          success: false,
+          transactionId: '',
+          gateway: 'Razorpay',
+          errorMessage: 'Razorpay checkout.js not loaded',
+        );
+      }
+      final instance = rzpConstructor.callAsConstructor<JSObject>(options);
+      instance.callMethod('open'.toJS);
+    } catch (e) {
+      if (!completer.isCompleted) {
+        completer.complete(PaymentResult(
+          success: false,
+          transactionId: '',
+          gateway: 'Razorpay',
+          errorMessage: e.toString(),
+        ));
+      }
+    }
+    return completer.future;
+  }
+
   static Future<PaymentResult> _launchNativeRazorpay({
     required double amount,
     required String memberName,
@@ -60,60 +172,45 @@ class PaymentService {
     required String description,
   }) async {
     final razorpay = Razorpay();
-    var completed = false;
-    PaymentResult? result;
+    final completer = Completer<PaymentResult>();
 
-    void handleSuccess(PaymentSuccessResponse response) {
-      if (completed) return;
-      completed = true;
-      result = PaymentResult(
-        success: true,
-        transactionId: response.paymentId ??
-            'rzp_${DateTime.now().millisecondsSinceEpoch}',
-        gateway: 'Razorpay',
-      );
+    razorpay.on(Razorpay.EVENT_PAYMENT_SUCCESS, (PaymentSuccessResponse r) {
+      if (!completer.isCompleted) {
+        completer.complete(PaymentResult(
+          success: true,
+          transactionId:
+              r.paymentId ?? 'rzp_${DateTime.now().millisecondsSinceEpoch}',
+          gateway: 'Razorpay',
+        ));
+      }
       razorpay.clear();
-    }
+    });
 
-    void handleError(PaymentFailureResponse response) {
-      if (completed) return;
-      completed = true;
-      result = PaymentResult(
-        success: false,
-        transactionId: '',
-        gateway: 'Razorpay',
-        errorMessage: response.message ?? 'Payment failed',
-      );
+    razorpay.on(Razorpay.EVENT_PAYMENT_ERROR, (PaymentFailureResponse r) {
+      if (!completer.isCompleted) {
+        completer.complete(PaymentResult(
+          success: false,
+          transactionId: '',
+          gateway: 'Razorpay',
+          errorMessage: r.message ?? 'Payment failed',
+        ));
+      }
       razorpay.clear();
-    }
+    });
 
-    void handleExternalWallet(ExternalWalletResponse response) {
-      // Handled via success/error callbacks
-    }
-
-    razorpay.on(Razorpay.EVENT_PAYMENT_SUCCESS, handleSuccess);
-    razorpay.on(Razorpay.EVENT_PAYMENT_ERROR, handleError);
-    razorpay.on(Razorpay.EVENT_EXTERNAL_WALLET, handleExternalWallet);
-
-    final options = {
-      'key': razorpayTestKey,
-      'amount': (amount * 100).round(), // in paise
+    razorpay.open({
+      'key': _razorpayKey,
+      'amount': (amount * 100).round(),
       'name': 'Nakshatra Homestay',
       'description': description,
       'prefill': {
-        'contact': phone,
+        'contact': '+91$phone',
         'name': memberName,
       },
       'theme': {'color': '#0F172A'},
-    };
+    });
 
-    razorpay.open(options);
-
-    // Wait until callback fires
-    while (!completed) {
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-    }
-    return result!;
+    return completer.future;
   }
 
   static Future<PaymentResult> _showTestCheckoutDialog({
@@ -186,7 +283,7 @@ class PaymentService {
                             color: Color(0xFF0F172A),
                           ),
                         ),
-                        Text('$memberName • $phone',
+                        Text('$memberName • +91 $phone',
                             style: const TextStyle(
                                 fontSize: 12, color: Colors.grey)),
                       ],

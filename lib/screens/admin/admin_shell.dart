@@ -9,6 +9,7 @@ import '../../models/member_model.dart';
 import '../../models/phone_change_request_model.dart';
 import '../../services/app_state.dart';
 import '../../services/network_service.dart';
+import '../../services/payment_service.dart';
 import '../../services/whatsapp_service.dart';
 import '../shared/complaint_chat_screen.dart';
 import 'admin_member_detail_screen.dart';
@@ -995,6 +996,54 @@ class _AdminPaymentsTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.payment, color: AppTheme.accent),
+            title: Text(
+              PaymentService.hasLiveRazorpayKey
+                  ? 'Razorpay Key Active (${PaymentService.razorpayKey})'
+                  : 'Razorpay Key (Test Mode)',
+            ),
+            subtitle: const Text(
+                'Set your Razorpay Key ID (rzp_test_... / rzp_live_...) for live Web & Mobile checkout.'),
+            trailing: TextButton(
+              onPressed: () async {
+                final ctrl = TextEditingController(
+                  text: PaymentService.hasLiveRazorpayKey
+                      ? PaymentService.razorpayKey
+                      : '',
+                );
+                await showDialog(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Razorpay Key ID'),
+                    content: TextField(
+                      controller: ctrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Key ID (e.g. rzp_test_...)',
+                      ),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Cancel'),
+                      ),
+                      ElevatedButton(
+                        onPressed: () async {
+                          await PaymentService.saveRazorpayKey(ctrl.text);
+                          if (ctx.mounted) Navigator.pop(ctx);
+                        },
+                        child: const Text('Save'),
+                      ),
+                    ],
+                  ),
+                );
+              },
+              child: const Text('Configure'),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
         const Text('Pending Dues (Multi-Month Included)',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
