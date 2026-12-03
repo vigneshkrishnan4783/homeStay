@@ -131,11 +131,11 @@ class _MemberHomeRentTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        if (!member.isVerifiedByAdmin)
-          Card(
-            color: const Color(0xFFFEF3C7),
-            margin: const EdgeInsets.only(bottom: 12),
-            child: const ListTile(
+        if (!m.isVerifiedByAdmin)
+          const Card(
+            color: Color(0xFFFEF3C7),
+            margin: EdgeInsets.only(bottom: 12),
+            child: ListTile(
               leading: Icon(Icons.verified_outlined, color: AppTheme.accent),
               title: Text('Pending Owner Verification',
                   style: TextStyle(fontWeight: FontWeight.bold)),
@@ -563,11 +563,11 @@ class _MemberProfileKycTabState extends State<_MemberProfileKycTab> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        if (!member.isVerifiedByAdmin)
-          Card(
-            color: const Color(0xFFFEF3C7),
-            margin: const EdgeInsets.only(bottom: 12),
-            child: const ListTile(
+        if (!m.isVerifiedByAdmin)
+          const Card(
+            color: Color(0xFFFEF3C7),
+            margin: EdgeInsets.only(bottom: 12),
+            child: ListTile(
               leading: Icon(Icons.verified_outlined, color: AppTheme.accent),
               title: Text('Pending Owner Verification',
                   style: TextStyle(fontWeight: FontWeight.bold)),
