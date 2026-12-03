@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../core/utils/rent_calculator.dart';
 import '../firebase_options.dart';
 import '../models/complaint_model.dart';
+import '../models/hostel_expense_model.dart';
 import '../models/hostel_model.dart';
 import '../models/member_model.dart';
 import '../models/payment_model.dart';
@@ -14,6 +15,25 @@ import '../models/phone_change_request_model.dart';
 import 'notification_service.dart';
 
 enum UserRole { none, admin, member }
+
+class HostelMonthlyProfit {
+  final Hostel hostel;
+  final String monthKey;
+  final int memberCount;
+  final double rentCollected;
+  final HostelExpense expense;
+
+  const HostelMonthlyProfit({
+    required this.hostel,
+    required this.monthKey,
+    required this.memberCount,
+    required this.rentCollected,
+    required this.expense,
+  });
+
+  double get totalExpenses => expense.totalExpenses;
+  double get netProfit => rentCollected - totalExpenses;
+}
 
 class AppState extends ChangeNotifier {
   final _uuid = const Uuid();
@@ -60,6 +80,7 @@ class AppState extends ChangeNotifier {
   final List<RentPayment> _payments = [];
   final List<PhoneChangeRequest> _phoneRequests = [];
   final List<Complaint> _complaints = [];
+  final List<HostelExpense> _expenses = [];
   final List<ReminderAlert> _triggeredReminders = [];
 
   List<Map<String, dynamic>> get admins => List.unmodifiable(_admins);
@@ -69,6 +90,7 @@ class AppState extends ChangeNotifier {
   List<PhoneChangeRequest> get phoneRequests =>
       List.unmodifiable(_phoneRequests);
   List<Complaint> get complaints => List.unmodifiable(_complaints);
+  List<HostelExpense> get expenses => List.unmodifiable(_expenses);
   List<ReminderAlert> get triggeredReminders =>
       List.unmodifiable(_triggeredReminders);
 
@@ -106,6 +128,10 @@ class AppState extends ChangeNotifier {
         jsonEncode(
             _phoneRequests.map((e) => {'id': e.id, ...e.toMap()}).toList()),
       );
+      await prefs.setString(
+        'cache_expenses',
+        jsonEncode(_expenses.map((e) => {'id': e.id, ...e.toMap()}).toList()),
+      );
     } catch (e) {
       debugPrint('Local cache save error: $e');
     }
@@ -141,6 +167,12 @@ class AppState extends ChangeNotifier {
       if (rStr != null && _phoneRequests.isEmpty) {
         final list = jsonDecode(rStr) as List;
         _phoneRequests.addAll(list.map((e) => PhoneChangeRequest.fromMap(
+            e['id'] as String, Map<String, dynamic>.from(e))));
+      }
+      final eStr = prefs.getString('cache_expenses');
+      if (eStr != null && _expenses.isEmpty) {
+        final list = jsonDecode(eStr) as List;
+        _expenses.addAll(list.map((e) => HostelExpense.fromMap(
             e['id'] as String, Map<String, dynamic>.from(e))));
       }
       _ownerWhatsAppPhone = prefs.getString('owner_whatsapp_phone') ?? '';
@@ -200,6 +232,11 @@ class AppState extends ChangeNotifier {
             .toList();
         _complaints.add(Complaint.fromMap(doc.id, doc.data(), messages: msgs));
       }
+
+      final eSnap = await db.collection('hostel_expenses').get();
+      _expenses
+        ..clear()
+        ..addAll(eSnap.docs.map((d) => HostelExpense.fromMap(d.id, d.data())));
     } catch (e) {
       debugPrint('Firestore load error: $e');
     }
@@ -210,7 +247,27 @@ class AppState extends ChangeNotifier {
   static const String staticOwnerPassword = r'admin@123';
 
   Future<bool> loginAdminWithStaticPassword(String password) async {
-    if (password.trim() != staticOwnerPassword) return false;
+    final trimmed = password.trim();
+    if (_admins.isNotEmpty) {
+      final matched = _admins.any((a) => a['password'] == trimmed);
+      if (!matched) return false;
+    } else {
+      if (trimmed != staticOwnerPassword) return false;
+      // Bootstrap initial admin document into Firestore DB so future changes live in DB
+      final doc = {
+        'id': 'primary_owner',
+        'name': 'Owner',
+        'password': trimmed,
+        'createdAt': DateTime.now().toIso8601String(),
+      };
+      _admins.add(doc);
+      await _saveToLocalCache();
+      if (_db != null) {
+        try {
+          await _db!.collection('admins').doc('primary_owner').set(doc);
+        } catch (_) {}
+      }
+    }
     if (_firebaseReady) {
       try {
         if (FirebaseAuth.instance.currentUser == null) {
@@ -222,6 +279,33 @@ class AppState extends ChangeNotifier {
     _loggedInMemberId = null;
     notifyListeners();
     return true;
+  }
+
+  Future<void> updateAdminPasswordInDb(String newPassword) async {
+    final trimmed = newPassword.trim();
+    if (trimmed.isEmpty) return;
+    if (_admins.isEmpty) {
+      _admins.add({
+        'id': 'primary_owner',
+        'name': 'Owner',
+        'password': trimmed,
+        'updatedAt': DateTime.now().toIso8601String(),
+      });
+    } else {
+      _admins[0]['password'] = trimmed;
+      _admins[0]['updatedAt'] = DateTime.now().toIso8601String();
+    }
+    await _saveToLocalCache();
+    if (_db != null) {
+      try {
+        final docId = _admins[0]['id'] as String? ?? 'primary_owner';
+        await _db!
+            .collection('admins')
+            .doc(docId)
+            .set(_admins[0], SetOptions(merge: true));
+      } catch (_) {}
+    }
+    notifyListeners();
   }
 
   Future<bool> registerAdmin({
@@ -687,6 +771,63 @@ class AppState extends ChangeNotifier {
       });
     }
     notifyListeners();
+  }
+
+  // ---------------- EXPENSES & PROFIT ----------------
+
+  HostelExpense expenseFor(String hostelId, String monthKey) {
+    try {
+      return _expenses.firstWhere(
+        (e) => e.hostelId == hostelId && e.monthKey == monthKey,
+      );
+    } catch (_) {
+      return HostelExpense(
+        id: '${hostelId}_$monthKey',
+        hostelId: hostelId,
+        monthKey: monthKey,
+        updatedAt: DateTime.now(),
+      );
+    }
+  }
+
+  Future<void> saveHostelExpense(HostelExpense expense) async {
+    final idx = _expenses.indexWhere(
+      (e) => e.hostelId == expense.hostelId && e.monthKey == expense.monthKey,
+    );
+    if (idx != -1) {
+      _expenses[idx] = expense;
+    } else {
+      _expenses.add(expense);
+    }
+    await _saveToLocalCache();
+    if (_db != null) {
+      try {
+        await _db!
+            .collection('hostel_expenses')
+            .doc(expense.id)
+            .set(expense.toMap());
+      } catch (_) {}
+    }
+    notifyListeners();
+  }
+
+  HostelMonthlyProfit monthlyProfitFor(Hostel hostel, String monthKey) {
+    final memberCount =
+        _members.where((m) => m.hostelId == hostel.id && m.isActive).length;
+    final rentCollected = _payments
+        .where((p) =>
+            p.hostelId == hostel.id &&
+            '${p.paidAt.year}-${p.paidAt.month.toString().padLeft(2, '0')}' ==
+                monthKey)
+        .fold<double>(0, (sum, p) => sum + p.amount);
+    final exp = expenseFor(hostel.id, monthKey);
+    return HostelMonthlyProfit(
+      hostel: hostel,
+      monthKey: monthKey,
+      memberCount: memberCount,
+      rentCollected: rentCollected,
+      expense: exp,
+    );
   }
 
   // ---------------- REMINDERS ----------------

@@ -20,7 +20,7 @@ class _LoginScreenState extends State<LoginScreen>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 4),
+      duration: const Duration(seconds: 5),
     )..repeat(reverse: true);
     _pulse = CurvedAnimation(parent: _controller, curve: Curves.easeInOut);
   }
@@ -43,88 +43,146 @@ class _LoginScreenState extends State<LoginScreen>
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  Color.lerp(const Color(0xFF0F172A), const Color(0xFF1E293B),
+                  Color.lerp(const Color(0xFF090E1A), const Color(0xFF1E293B),
                       _pulse.value)!,
                   Color.lerp(const Color(0xFF1E1B4B), const Color(0xFF0F172A),
                       _pulse.value)!,
                 ],
               ),
             ),
-            child: child,
+            child: Stack(
+              children: [
+                // Subtle animated ambient glow orbs
+                Positioned(
+                  top: -80 + (_pulse.value * 25),
+                  right: -60,
+                  child: Container(
+                    width: 260,
+                    height: 260,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppTheme.accent.withValues(alpha: 0.12),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  bottom: -90 - (_pulse.value * 20),
+                  left: -70,
+                  child: Container(
+                    width: 280,
+                    height: 280,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: const Color(0xFF38BDF8).withValues(alpha: 0.1),
+                    ),
+                  ),
+                ),
+                if (child != null) child,
+              ],
+            ),
           );
         },
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ScaleTransition(
-                    scale: Tween<double>(begin: 0.96, end: 1.04).animate(_pulse),
-                    child: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: AppTheme.accentLight,
-                        borderRadius: BorderRadius.circular(22),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppTheme.accent.withValues(alpha: 0.35),
-                            blurRadius: 24,
-                            spreadRadius: 2,
-                          ),
-                        ],
-                      ),
-                      child: const Icon(
-                        Icons.apartment_rounded,
-                        size: 44,
-                        color: AppTheme.accent,
-                      ),
-                    ),
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Container(
+                padding: const EdgeInsets.all(28),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.14),
                   ),
-                  const SizedBox(height: 18),
-                  const Text(
-                    'Nakshatra PG',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                      letterSpacing: 0.4,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.3),
+                      blurRadius: 32,
+                      offset: const Offset(0, 14),
                     ),
-                  ),
-                  const SizedBox(height: 34),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _CompactRoleButton(
-                          icon: Icons.admin_panel_settings_rounded,
-                          label: 'Owner',
-                          accentColor: AppTheme.accent,
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (_) => const OwnerLoginPage()),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ScaleTransition(
+                      scale:
+                          Tween<double>(begin: 0.96, end: 1.04).animate(_pulse),
+                      child: Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFFFEF3C7), Color(0xFFFDE68A)],
                           ),
+                          borderRadius: BorderRadius.circular(20),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppTheme.accent.withValues(alpha: 0.4),
+                              blurRadius: 22,
+                              spreadRadius: 1,
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.apartment_rounded,
+                          size: 42,
+                          color: AppTheme.accent,
                         ),
                       ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: _CompactRoleButton(
-                          icon: Icons.person_rounded,
-                          label: 'Member',
-                          accentColor: const Color(0xFF0284C7),
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (_) => const MemberLoginPage()),
+                    ),
+                    const SizedBox(height: 18),
+                    const Text(
+                      'Nakshatra PG',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Smart PG & Hostel Management',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white.withValues(alpha: 0.72),
+                        letterSpacing: 0.3,
+                      ),
+                    ),
+                    const SizedBox(height: 28),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _CompactRoleButton(
+                            icon: Icons.admin_panel_settings_rounded,
+                            label: 'Owner',
+                            accentColor: AppTheme.accent,
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) => const OwnerLoginPage()),
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ],
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: _CompactRoleButton(
+                            icon: Icons.person_rounded,
+                            label: 'Member',
+                            accentColor: const Color(0xFF0284C7),
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) => const MemberLoginPage()),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -149,9 +207,10 @@ class _CompactRoleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      elevation: 6,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(18),
+      elevation: 4,
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
         onTap: onTap,

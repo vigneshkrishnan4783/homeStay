@@ -27,6 +27,11 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Hostel Expenses & Profit: strictly Admin-only
+    match /hostel_expenses/{expenseId} {
+      allow read, write: if isAdmin();
+    }
+
     // Members:
     // - Admin can read/write/delete any member & ID proofs
     // - Member can read their own record

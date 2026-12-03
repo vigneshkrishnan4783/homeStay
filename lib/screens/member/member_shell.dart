@@ -12,6 +12,7 @@ import '../../services/notification_service.dart';
 import '../../services/payment_service.dart';
 import '../../services/whatsapp_service.dart';
 import '../shared/complaint_chat_screen.dart';
+import 'member_chatbot_sheet.dart';
 
 class MemberShell extends StatefulWidget {
   const MemberShell({super.key});
@@ -68,6 +69,20 @@ class _MemberShellState extends State<MemberShell> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'PG Help Assistant',
+            icon: const Icon(Icons.smart_toy_outlined),
+            onPressed: () {
+              showModalBottomSheet(
+                context: context,
+                isScrollControlled: true,
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                ),
+                builder: (_) => MemberChatbotSheet(member: member),
+              );
+            },
+          ),
           Builder(builder: (context) {
             final net = context.watch<NetworkService>();
             final (label, color) = switch (net.quality) {

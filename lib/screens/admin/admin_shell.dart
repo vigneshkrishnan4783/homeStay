@@ -13,6 +13,7 @@ import '../../services/payment_service.dart';
 import '../../services/whatsapp_service.dart';
 import '../shared/complaint_chat_screen.dart';
 import 'admin_member_detail_screen.dart';
+import 'admin_profit_tab.dart';
 import 'hostel_detail_screen.dart';
 
 class AdminShell extends StatefulWidget {
@@ -39,6 +40,7 @@ class _AdminShellState extends State<AdminShell> {
       const _AdminOverviewTab(),
       const _AdminHostelsMembersTab(),
       const _AdminPaymentsTab(),
+      const AdminProfitTab(),
       const _AdminComplaintsTab(),
     ];
 
@@ -53,6 +55,11 @@ class _AdminShellState extends State<AdminShell> {
         ),
         actions: [
           _NetworkStatusChip(),
+          IconButton(
+            tooltip: 'Change Admin Password (DB)',
+            icon: const Icon(Icons.key_outlined),
+            onPressed: () => _showChangeAdminPasswordDialog(context, state),
+          ),
           if (state.isSimulatingDate)
             Padding(
               padding: const EdgeInsets.only(right: 8),
@@ -93,6 +100,10 @@ class _AdminShellState extends State<AdminShell> {
             icon: Icon(Icons.payments_outlined),
             label: 'Payments',
           ),
+          const NavigationDestination(
+            icon: Icon(Icons.analytics_outlined),
+            label: 'Profit',
+          ),
           NavigationDestination(
             icon: Badge(
               isLabelVisible: openComplaintsCount > 0,
@@ -100,6 +111,43 @@ class _AdminShellState extends State<AdminShell> {
               child: const Icon(Icons.support_agent_outlined),
             ),
             label: 'Issues',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showChangeAdminPasswordDialog(
+      BuildContext context, AppState state) async {
+    final ctrl = TextEditingController();
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Update Admin Password'),
+        content: TextField(
+          controller: ctrl,
+          obscureText: true,
+          decoration: const InputDecoration(labelText: 'New Admin Password'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              if (ctrl.text.trim().length < 4) return;
+              await state.updateAdminPasswordInDb(ctrl.text.trim());
+              if (ctx.mounted) {
+                Navigator.pop(ctx);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Admin password updated in database!'),
+                  ),
+                );
+              }
+            },
+            child: const Text('Save'),
           ),
         ],
       ),
