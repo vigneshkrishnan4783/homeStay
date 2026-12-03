@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import '../core/utils/rent_calculator.dart';
 import '../firebase_options.dart';
@@ -63,10 +65,69 @@ class AppState extends ChangeNotifier {
 
   Future<void> initialize({required bool firebaseInitialized}) async {
     _firebaseReady = firebaseInitialized && DefaultFirebaseOptions.isConfigured;
+    await _loadFromLocalCache();
     if (_firebaseReady) {
       await _loadFromFirestore();
+      await _saveToLocalCache();
     }
     notifyListeners();
+  }
+
+  Future<void> _saveToLocalCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        'cache_hostels',
+        jsonEncode(_hostels.map((e) => {'id': e.id, ...e.toMap()}).toList()),
+      );
+      await prefs.setString(
+        'cache_members',
+        jsonEncode(_members.map((e) => {'id': e.id, ...e.toMap()}).toList()),
+      );
+      await prefs.setString(
+        'cache_payments',
+        jsonEncode(_payments.map((e) => {'id': e.id, ...e.toMap()}).toList()),
+      );
+      await prefs.setString(
+        'cache_phone_reqs',
+        jsonEncode(
+            _phoneRequests.map((e) => {'id': e.id, ...e.toMap()}).toList()),
+      );
+    } catch (e) {
+      debugPrint('Local cache save error: $e');
+    }
+  }
+
+  Future<void> _loadFromLocalCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final hStr = prefs.getString('cache_hostels');
+      if (hStr != null && _hostels.isEmpty) {
+        final list = jsonDecode(hStr) as List;
+        _hostels.addAll(list.map((e) =>
+            Hostel.fromMap(e['id'] as String, Map<String, dynamic>.from(e))));
+      }
+      final mStr = prefs.getString('cache_members');
+      if (mStr != null && _members.isEmpty) {
+        final list = jsonDecode(mStr) as List;
+        _members.addAll(list.map((e) =>
+            Member.fromMap(e['id'] as String, Map<String, dynamic>.from(e))));
+      }
+      final pStr = prefs.getString('cache_payments');
+      if (pStr != null && _payments.isEmpty) {
+        final list = jsonDecode(pStr) as List;
+        _payments.addAll(list.map((e) => RentPayment.fromMap(
+            e['id'] as String, Map<String, dynamic>.from(e))));
+      }
+      final rStr = prefs.getString('cache_phone_reqs');
+      if (rStr != null && _phoneRequests.isEmpty) {
+        final list = jsonDecode(rStr) as List;
+        _phoneRequests.addAll(list.map((e) => PhoneChangeRequest.fromMap(
+            e['id'] as String, Map<String, dynamic>.from(e))));
+      }
+    } catch (e) {
+      debugPrint('Local cache load error: $e');
+    }
   }
 
   Future<void> _loadFromFirestore() async {
@@ -288,8 +349,11 @@ class AppState extends ChangeNotifier {
 
   Future<void> addHostel(Hostel hostel) async {
     _hostels.add(hostel);
+    await _saveToLocalCache();
     if (_db != null) {
-      await _db!.collection('hostels').doc(hostel.id).set(hostel.toMap());
+      try {
+        await _db!.collection('hostels').doc(hostel.id).set(hostel.toMap());
+      } catch (_) {}
     }
     notifyListeners();
   }
@@ -313,8 +377,11 @@ class AppState extends ChangeNotifier {
 
   Future<void> addMember(Member member) async {
     _members.add(member);
+    await _saveToLocalCache();
     if (_db != null) {
-      await _db!.collection('members').doc(member.id).set(member.toMap());
+      try {
+        await _db!.collection('members').doc(member.id).set(member.toMap());
+      } catch (_) {}
     }
     notifyListeners();
   }
@@ -470,8 +537,11 @@ class AppState extends ChangeNotifier {
       transactionId: transactionId,
     );
     _payments.insert(0, payment);
+    await _saveToLocalCache();
     if (_db != null) {
-      await _db!.collection('payments').doc(payment.id).set(payment.toMap());
+      try {
+        await _db!.collection('payments').doc(payment.id).set(payment.toMap());
+      } catch (_) {}
     }
     notifyListeners();
   }

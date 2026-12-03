@@ -8,7 +8,10 @@ import '../../models/hostel_model.dart';
 import '../../models/member_model.dart';
 import '../../models/phone_change_request_model.dart';
 import '../../services/app_state.dart';
+import '../../services/network_service.dart';
 import '../shared/complaint_chat_screen.dart';
+import 'admin_member_detail_screen.dart';
+import 'hostel_detail_screen.dart';
 
 class AdminShell extends StatefulWidget {
   const AdminShell({super.key});
@@ -47,6 +50,7 @@ class _AdminShellState extends State<AdminShell> {
           ],
         ),
         actions: [
+          _NetworkStatusChip(),
           if (state.isSimulatingDate)
             Padding(
               padding: const EdgeInsets.only(right: 8),
@@ -96,6 +100,50 @@ class _AdminShellState extends State<AdminShell> {
             label: 'Issues',
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _NetworkStatusChip extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final net = context.watch<NetworkService>();
+    final (label, color, icon) = switch (net.quality) {
+      NetworkQuality.online => ('Online', AppTheme.success, Icons.wifi),
+      NetworkQuality.weak => ('Weak Net', AppTheme.warning, Icons.wifi_1_bar),
+      NetworkQuality.offline => ('Offline', AppTheme.danger, Icons.wifi_off),
+    };
+
+    return Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: PopupMenuButton<NetworkQuality>(
+        tooltip: 'Network Status (${net.lastLatencyMs}ms)',
+        onSelected: (q) => net.setManualQuality(q),
+        itemBuilder: (_) => const [
+          PopupMenuItem(
+            value: NetworkQuality.online,
+            child: Text('Simulate: Online'),
+          ),
+          PopupMenuItem(
+            value: NetworkQuality.weak,
+            child: Text('Simulate: Weak / Slow Net'),
+          ),
+          PopupMenuItem(
+            value: NetworkQuality.offline,
+            child: Text('Simulate: Offline Mode'),
+          ),
+        ],
+        child: Chip(
+          backgroundColor: color.withValues(alpha: 0.18),
+          side: BorderSide(color: color),
+          avatar: Icon(icon, size: 15, color: color),
+          label: Text(
+            label,
+            style: TextStyle(
+                fontSize: 11, color: color, fontWeight: FontWeight.bold),
+          ),
+        ),
       ),
     );
   }
@@ -351,6 +399,13 @@ class _AdminOverviewTab extends StatelessWidget {
                     '${hostel.location} • ${hostelMembers.length} Boys\nPaid: $paidCount  |  Pending: $pendingCount (₹${hostelPending.toStringAsFixed(0)})',
                   ),
                   isThreeLine: true,
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => HostelDetailScreen(hostel: hostel),
+                    ),
+                  ),
                 ),
               );
             }),
@@ -496,7 +551,12 @@ class _AdminHostelsMembersTabState extends State<_AdminHostelsMembersTab> {
                   ),
                   isThreeLine: true,
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _showAdminMemberKycSheet(context, m),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => AdminMemberDetailScreen(memberId: m.id),
+                    ),
+                  ),
                 ),
               );
             }),

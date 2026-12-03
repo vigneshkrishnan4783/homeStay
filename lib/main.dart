@@ -7,6 +7,10 @@ import 'screens/admin/admin_shell.dart';
 import 'screens/login_screen.dart';
 import 'screens/member/member_shell.dart';
 import 'services/app_state.dart';
+import 'services/network_service.dart';
+
+final GlobalKey<ScaffoldMessengerState> rootScaffoldMessengerKey =
+    GlobalKey<ScaffoldMessengerState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -24,11 +28,38 @@ Future<void> main() async {
   }
 
   final appState = AppState();
+  final networkService = NetworkService.instance;
+  networkService.onQualityAlert = (quality, message) {
+    final bg =
+        quality == NetworkQuality.offline ? AppTheme.danger : AppTheme.warning;
+    rootScaffoldMessengerKey.currentState?.showSnackBar(
+      SnackBar(
+        backgroundColor: bg,
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 4),
+        content: Row(
+          children: [
+            Icon(
+              quality == NetworkQuality.offline
+                  ? Icons.wifi_off
+                  : Icons.warning_amber_rounded,
+              color: Colors.white,
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: Text(message)),
+          ],
+        ),
+      ),
+    );
+  };
+  networkService.startMonitoring();
 
-  // Render UI immediately; load Firestore data in the background
   runApp(
-    ChangeNotifierProvider.value(
-      value: appState,
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: appState),
+        ChangeNotifierProvider.value(value: networkService),
+      ],
       child: const NakshatraHomestayApp(),
     ),
   );
@@ -44,7 +75,52 @@ class NakshatraHomestayApp extends StatelessWidget {
     return MaterialApp(
       title: 'Nakshatra Homestay',
       debugShowCheckedModeBanner: false,
+      scaffoldMessengerKey: rootScaffoldMessengerKey,
       theme: AppTheme.lightTheme,
+      builder: (context, child) {
+        final net = context.watch<NetworkService>();
+        return Column(
+          children: [
+            if (net.quality != NetworkQuality.online)
+              Material(
+                color: net.quality == NetworkQuality.offline
+                    ? AppTheme.danger
+                    : AppTheme.warning,
+                child: SafeArea(
+                  bottom: false,
+                  child: Container(
+                    width: double.infinity,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          net.quality == NetworkQuality.offline
+                              ? Icons.cloud_off
+                              : Icons.network_check,
+                          color: Colors.white,
+                          size: 16,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          net.quality == NetworkQuality.offline
+                              ? 'OFFLINE MODE • Cached data available'
+                              : 'WEAK NETWORK (${net.lastLatencyMs}ms) • Running with local cache',
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            Expanded(child: child ?? const SizedBox.shrink()),
+          ],
+        );
+      },
       home: Consumer<AppState>(
         builder: (context, state, _) {
           switch (state.role) {

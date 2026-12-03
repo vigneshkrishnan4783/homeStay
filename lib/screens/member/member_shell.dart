@@ -6,6 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../../models/member_model.dart';
 import '../../models/phone_change_request_model.dart';
 import '../../services/app_state.dart';
+import '../../services/network_service.dart';
 import '../../services/notification_service.dart';
 import '../../services/payment_service.dart';
 import '../shared/complaint_chat_screen.dart';
@@ -19,6 +20,24 @@ class MemberShell extends StatefulWidget {
 
 class _MemberShellState extends State<MemberShell> {
   int _tabIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _autoRequestWebPermissions());
+  }
+
+  Future<void> _autoRequestWebPermissions() async {
+    final state = context.read<AppState>();
+    final member = state.currentMember;
+    if (member != null && member.fcmToken == null) {
+      final token = await NotificationService.instance
+          .requestPermissionAndGetToken(firebaseReady: state.firebaseReady);
+      if (token != null) {
+        await state.saveMemberFcmToken(member.id, token);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -47,6 +66,26 @@ class _MemberShellState extends State<MemberShell> {
           ],
         ),
         actions: [
+          Builder(builder: (context) {
+            final net = context.watch<NetworkService>();
+            final (label, color) = switch (net.quality) {
+              NetworkQuality.online => ('Online', AppTheme.success),
+              NetworkQuality.weak => ('Weak Net', AppTheme.warning),
+              NetworkQuality.offline => ('Offline', AppTheme.danger),
+            };
+            return Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Chip(
+                backgroundColor: color.withValues(alpha: 0.18),
+                side: BorderSide(color: color),
+                label: Text(label,
+                    style: TextStyle(
+                        fontSize: 11,
+                        color: color,
+                        fontWeight: FontWeight.bold)),
+              ),
+            );
+          }),
           IconButton(
             tooltip: 'Logout',
             onPressed: state.logout,
@@ -128,10 +167,14 @@ class _MemberHomeRentTab extends StatelessWidget {
             padding: EdgeInsets.only(bottom: 10),
             child: Row(
               children: [
-                Icon(Icons.check_circle, color: AppTheme.success, size: 16),
+                Icon(Icons.lock, color: AppTheme.success, size: 16),
                 SizedBox(width: 6),
-                Text('Rent Reminders Active (Web & Mobile)',
-                    style: TextStyle(fontSize: 12, color: AppTheme.success)),
+                Expanded(
+                  child: Text(
+                    'Notifications & File Access Granted (Locked • Cannot be deleted)',
+                    style: TextStyle(fontSize: 12, color: AppTheme.success),
+                  ),
+                ),
               ],
             ),
           ),
