@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
@@ -484,13 +485,19 @@ class _MemberProfileKycTabState extends State<_MemberProfileKycTab> {
                   onTap: () async {
                     final messenger = ScaffoldMessenger.of(context);
                     final picker = ImagePicker();
-                    final img =
-                        await picker.pickImage(source: ImageSource.gallery);
+                    final img = await picker.pickImage(
+                      source: ImageSource.gallery,
+                      maxWidth: 800,
+                      imageQuality: 75,
+                    );
                     if (img != null && mounted) {
+                      final bytes = await img.readAsBytes();
+                      final dataUrl =
+                          'data:image/jpeg;base64,${base64Encode(bytes)}';
                       await state.memberUpdateProfile(
                         memberId: m.id,
                         address: m.address,
-                        photoUrl: img.path,
+                        photoUrl: dataUrl,
                       );
                       messenger.showSnackBar(
                         const SnackBar(content: Text('Profile photo updated!')),
@@ -502,11 +509,21 @@ class _MemberProfileKycTabState extends State<_MemberProfileKycTab> {
                       CircleAvatar(
                         radius: 34,
                         backgroundColor: AppTheme.primary,
-                        child: Text(
-                          m.name.isNotEmpty ? m.name[0].toUpperCase() : '?',
-                          style: const TextStyle(
-                              fontSize: 26, color: Colors.white),
-                        ),
+                        backgroundImage: (m.photoUrl != null &&
+                                m.photoUrl!.startsWith('data:image'))
+                            ? MemoryImage(
+                                base64Decode(m.photoUrl!.split(',').last))
+                            : null,
+                        child: (m.photoUrl == null ||
+                                !m.photoUrl!.startsWith('data:image'))
+                            ? Text(
+                                m.name.isNotEmpty
+                                    ? m.name[0].toUpperCase()
+                                    : '?',
+                                style: const TextStyle(
+                                    fontSize: 26, color: Colors.white),
+                              )
+                            : null,
                       ),
                       Positioned(
                         bottom: 0,
@@ -539,6 +556,10 @@ class _MemberProfileKycTabState extends State<_MemberProfileKycTab> {
                           style: const TextStyle(
                               color: AppTheme.accent,
                               fontWeight: FontWeight.w600)),
+                      if (m.stayReason.isNotEmpty)
+                        Text('Stay: ${m.stayReason}',
+                            style: const TextStyle(
+                                fontSize: 12, color: AppTheme.textSecondary)),
                     ],
                   ),
                 ),

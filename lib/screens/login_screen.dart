@@ -2,49 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../core/theme/app_theme.dart';
 import '../services/app_state.dart';
+import 'member_login_page.dart';
+import 'owner_login_page.dart';
 
-class LoginScreen extends StatefulWidget {
+class LoginScreen extends StatelessWidget {
   const LoginScreen({super.key});
-
-  @override
-  State<LoginScreen> createState() => _LoginScreenState();
-}
-
-class _LoginScreenState extends State<LoginScreen> {
-  bool _isAdminTab = true;
-  final _adminPinCtrl = TextEditingController(text: '1234');
-  final _memberInputCtrl = TextEditingController();
-  String? _error;
-  bool _loading = false;
-
-  @override
-  void dispose() {
-    _adminPinCtrl.dispose();
-    _memberInputCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _handleLogin() async {
-    setState(() {
-      _error = null;
-      _loading = true;
-    });
-    final state = context.read<AppState>();
-
-    if (_isAdminTab) {
-      final ok = await state.loginAsAdmin(_adminPinCtrl.text);
-      if (!ok && mounted) {
-        setState(() => _error = 'Invalid Admin PIN (Demo PIN: 1234)');
-      }
-    } else {
-      final member = await state.loginAsMember(_memberInputCtrl.text);
-      if (member == null && mounted) {
-        setState(() => _error =
-            'Member not found. Enter registered mobile number or Unique ID (e.g. 9876543210).');
-      }
-    }
-    if (mounted) setState(() => _loading = false);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,145 +18,137 @@ class _LoginScreenState extends State<LoginScreen> {
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: Card(
-              elevation: 8,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppTheme.accentLight,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Icon(
+                    Icons.apartment_rounded,
+                    size: 46,
+                    color: AppTheme.accent,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                const Text(
+                  'Nakshatra Homestay',
+                  style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  state.firebaseReady
+                      ? 'Live Firebase Sync • Choose your portal'
+                      : 'Choose your portal to continue',
+                  style: const TextStyle(fontSize: 14, color: Colors.white70),
+                ),
+                const SizedBox(height: 32),
+
+                // Owner Option Card
+                _RoleCard(
+                  icon: Icons.admin_panel_settings_rounded,
+                  title: 'Owner / Admin',
+                  subtitle:
+                      'Manage hostels, track rent & 1-year history, verify KYC & reply to room issues',
+                  accentColor: AppTheme.accent,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const OwnerLoginPage()),
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // Member Option Card
+                _RoleCard(
+                  icon: Icons.person_rounded,
+                  title: 'Member',
+                  subtitle:
+                      'Check-in with ID proof (Front & Back), pay monthly rent & report room issues',
+                  accentColor: const Color(0xFF38BDF8),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const MemberLoginPage()),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RoleCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Color accentColor;
+  final VoidCallback onTap;
+
+  const _RoleCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.accentColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      elevation: 6,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: accentColor.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(icon, size: 30, color: accentColor),
               ),
-              child: Padding(
-                padding: const EdgeInsets.all(28),
+              const SizedBox(width: 16),
+              Expanded(
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: AppTheme.accentLight,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: const Icon(
-                        Icons.apartment_rounded,
-                        size: 40,
-                        color: AppTheme.accent,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'Nakshatra Homestay',
-                      style: TextStyle(
-                        fontSize: 24,
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 18,
                         fontWeight: FontWeight.bold,
                         color: AppTheme.primary,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      state.firebaseReady
-                          ? 'Connected to Firebase (homestay-713fb)'
-                          : 'Smart Hostel & Rent Management',
+                      subtitle,
                       style: const TextStyle(
-                        fontSize: 13,
+                        fontSize: 12,
                         color: AppTheme.textSecondary,
                       ),
                     ),
-                    const SizedBox(height: 24),
-                    SegmentedButton<bool>(
-                      segments: const [
-                        ButtonSegment(
-                          value: true,
-                          label: Text('Owner / Admin'),
-                          icon: Icon(Icons.admin_panel_settings_outlined),
-                        ),
-                        ButtonSegment(
-                          value: false,
-                          label: Text('Member Login'),
-                          icon: Icon(Icons.person_outline),
-                        ),
-                      ],
-                      selected: {_isAdminTab},
-                      onSelectionChanged: (val) {
-                        setState(() {
-                          _isAdminTab = val.first;
-                          _error = null;
-                        });
-                      },
-                    ),
-                    const SizedBox(height: 20),
-                    if (_isAdminTab) ...[
-                      TextField(
-                        controller: _adminPinCtrl,
-                        obscureText: true,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Admin PIN',
-                          hintText: 'Enter Admin PIN (default: 1234)',
-                          prefixIcon: Icon(Icons.lock_outline),
-                        ),
-                        onSubmitted: (_) => _handleLogin(),
-                      ),
-                    ] else ...[
-                      TextField(
-                        controller: _memberInputCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Mobile Number or Unique ID',
-                          hintText: 'e.g. 9876543210 or NH-KWD-001',
-                          prefixIcon: Icon(Icons.phone_android),
-                        ),
-                        onSubmitted: (_) => _handleLogin(),
-                      ),
-                    ],
-                    if (_error != null) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        _error!,
-                        style: const TextStyle(
-                          color: AppTheme.danger,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 20),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: _loading ? null : _handleLogin,
-                        child: _loading
-                            ? const SizedBox(
-                                height: 20,
-                                width: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : Text(_isAdminTab
-                                ? 'Login as Owner'
-                                : 'Login as Member'),
-                      ),
-                    ),
-                    if (state.hostels.isEmpty) ...[
-                      const SizedBox(height: 16),
-                      OutlinedButton.icon(
-                        onPressed: () async {
-                          final messenger = ScaffoldMessenger.of(context);
-                          await state.seedDemoData();
-                          messenger.showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Sample Hostels & Members loaded! Member demo phone: 9876543210',
-                              ),
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.auto_awesome, size: 18),
-                        label: const Text('Load Sample Hostels for Demo'),
-                      ),
-                    ],
                   ],
                 ),
               ),
-            ),
+              const Icon(Icons.arrow_forward_ios,
+                  size: 16, color: AppTheme.textSecondary),
+            ],
           ),
         ),
       ),

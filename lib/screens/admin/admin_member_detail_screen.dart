@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -87,10 +88,18 @@ class AdminMemberDetailScreen extends StatelessWidget {
                   CircleAvatar(
                     radius: 32,
                     backgroundColor: AppTheme.primary,
-                    child: Text(
-                      m.name.isNotEmpty ? m.name[0].toUpperCase() : '?',
-                      style: const TextStyle(fontSize: 24, color: Colors.white),
-                    ),
+                    backgroundImage: (m.photoUrl != null &&
+                            m.photoUrl!.startsWith('data:image'))
+                        ? MemoryImage(base64Decode(m.photoUrl!.split(',').last))
+                        : null,
+                    child: (m.photoUrl == null ||
+                            !m.photoUrl!.startsWith('data:image'))
+                        ? Text(
+                            m.name.isNotEmpty ? m.name[0].toUpperCase() : '?',
+                            style: const TextStyle(
+                                fontSize: 24, color: Colors.white),
+                          )
+                        : null,
                   ),
                   const SizedBox(width: 16),
                   Expanded(
@@ -103,6 +112,12 @@ class AdminMemberDetailScreen extends StatelessWidget {
                         Text('${m.uniqueId} • ${m.hostelName} (Room ${m.roomNumber})',
                             style: const TextStyle(color: AppTheme.accent)),
                         Text('Phone: ${m.phone}'),
+                        if (m.stayReason.isNotEmpty)
+                          Text('Stay Reason: ${m.stayReason}',
+                              style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.primary)),
                         Text('Address: ${m.address}',
                             style: const TextStyle(
                                 fontSize: 12, color: AppTheme.textSecondary)),
@@ -169,6 +184,60 @@ class AdminMemberDetailScreen extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 8),
+                  if (m.idProofType != null) ...[
+                    Text(
+                      'Primary ID: ${m.idProofType} (${m.idProofNumber ?? ''})',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        if (m.idProofFrontUrl != null &&
+                            m.idProofFrontUrl!.startsWith('data:image'))
+                          Expanded(
+                            child: Column(
+                              children: [
+                                const Text('Front Side',
+                                    style: TextStyle(fontSize: 11)),
+                                const SizedBox(height: 4),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Image.memory(
+                                    base64Decode(
+                                        m.idProofFrontUrl!.split(',').last),
+                                    height: 110,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        if (m.idProofBackUrl != null &&
+                            m.idProofBackUrl!.startsWith('data:image')) ...[
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              children: [
+                                const Text('Back Side',
+                                    style: TextStyle(fontSize: 11)),
+                                const SizedBox(height: 4),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Image.memory(
+                                    base64Decode(
+                                        m.idProofBackUrl!.split(',').last),
+                                    height: 110,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const Divider(height: 20),
+                  ],
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.badge_outlined),
