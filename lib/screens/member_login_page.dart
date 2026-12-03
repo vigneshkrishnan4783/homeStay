@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
@@ -33,9 +34,7 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
   final _nameCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
   final _addressCtrl = TextEditingController();
-  final _roomCtrl = TextEditingController();
   final _stayReasonCtrl = TextEditingController();
-  final _idNumberCtrl = TextEditingController();
   final _otpCtrl = TextEditingController();
   final _newPassCtrl = TextEditingController();
   final _confirmPassCtrl = TextEditingController();
@@ -62,9 +61,7 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
     _nameCtrl.dispose();
     _phoneCtrl.dispose();
     _addressCtrl.dispose();
-    _roomCtrl.dispose();
     _stayReasonCtrl.dispose();
-    _idNumberCtrl.dispose();
     _otpCtrl.dispose();
     _newPassCtrl.dispose();
     _confirmPassCtrl.dispose();
@@ -86,14 +83,14 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
     return 'data:image/jpeg;base64,${base64Encode(bytes)}';
   }
 
-  String _sendOtpTo(String phone) {
+  String _sendOtpTo(String tenDigitPhone) {
     final code = (100000 + Random().nextInt(900000)).toString();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        duration: const Duration(seconds: 8),
+        duration: const Duration(seconds: 10),
         backgroundColor: AppTheme.primary,
         content: Text(
-          'OTP sent to $phone: $code (Enter this code to verify)',
+          'OTP sent to +91 $tenDigitPhone: $code',
         ),
       ),
     );
@@ -101,12 +98,17 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
   }
 
   Future<void> _handleLogin() async {
+    final phone = _loginPhoneCtrl.text.trim();
+    if (phone.length != 10) {
+      setState(() => _loginError = 'Enter valid 10-digit mobile number.');
+      return;
+    }
     setState(() {
       _loginError = null;
       _loading = true;
     });
     final member = await context.read<AppState>().loginAsMember(
-          _loginPhoneCtrl.text,
+          phone,
           password: _loginPassCtrl.text,
         );
     if (!mounted) return;
@@ -123,7 +125,7 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
   void _proceedRegStep1ToOtp() {
     if (!_regFormKey.currentState!.validate()) return;
     if (_selectedHostel == null) {
-      _showError('Homestay location is mandatory.');
+      _showError('Homestay selection is mandatory.');
       return;
     }
     if (_profilePhotoDataUrl == null) {
@@ -142,7 +144,7 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
 
   void _verifyRegOtp() {
     if (_otpCtrl.text.trim() != _generatedOtp) {
-      _showError('Invalid OTP. Please enter the 6-digit code sent to your mobile.');
+      _showError('Invalid OTP. Please enter the 6-digit code.');
       return;
     }
     setState(() => _regStep = 2);
@@ -174,18 +176,14 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
       stayReason: _stayReasonCtrl.text.trim(),
       hostelId: _selectedHostel!.id,
       hostelName: _selectedHostel!.name,
-      roomNumber: _roomCtrl.text.trim(),
+      roomNumber: '-',
       joinDate: DateTime.now(),
       monthlyRent: _selectedHostel!.defaultMonthlyRent,
       photoUrl: _profilePhotoDataUrl,
       idProofType: _idProofType,
-      idProofNumber: _idNumberCtrl.text.trim(),
       idProofFrontUrl: _idFrontDataUrl,
       idProofBackUrl: _idBackDataUrl,
-      aadhaarNumber:
-          _idProofType == 'Aadhaar Card' ? _idNumberCtrl.text.trim() : null,
-      panNumber: _idProofType == 'PAN Card' ? _idNumberCtrl.text.trim() : null,
-      isVerifiedByAdmin: false, // Owner gets alert & verifies!
+      isVerifiedByAdmin: false,
     );
 
     await state.addMember(newMember);
@@ -208,7 +206,7 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Member Portal')),
+      appBar: AppBar(title: const Text('Member Login')),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
@@ -224,12 +222,12 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
                       segments: const [
                         ButtonSegment(
                           value: _MemberAuthMode.login,
-                          label: Text('Login'),
+                          label: Text('Existing Member'),
                           icon: Icon(Icons.login),
                         ),
                         ButtonSegment(
                           value: _MemberAuthMode.register,
-                          label: Text('Register + KYC'),
+                          label: Text('New Member'),
                           icon: Icon(Icons.person_add),
                         ),
                       ],
@@ -265,9 +263,16 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
       children: [
         TextField(
           controller: _loginPhoneCtrl,
-          keyboardType: TextInputType.phone,
+          keyboardType: TextInputType.number,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(10),
+          ],
           decoration: const InputDecoration(
-            labelText: 'Mobile Number or Unique ID',
+            labelText: 'Mobile Number *',
+            prefixText: '+91 ',
+            prefixStyle:
+                TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primary),
             prefixIcon: Icon(Icons.phone_android),
           ),
         ),
@@ -276,7 +281,7 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
           controller: _loginPassCtrl,
           obscureText: true,
           decoration: const InputDecoration(
-            labelText: 'Password',
+            labelText: 'Password *',
             prefixIcon: Icon(Icons.lock_outline),
           ),
           onSubmitted: (_) => _handleLogin(),
@@ -318,10 +323,17 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
         const SizedBox(height: 12),
         TextField(
           controller: _fpPhoneCtrl,
-          keyboardType: TextInputType.phone,
+          keyboardType: TextInputType.number,
           enabled: !_fpOtpVerified,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(10),
+          ],
           decoration: const InputDecoration(
-            labelText: 'Registered Mobile Number',
+            labelText: 'Registered Mobile Number *',
+            prefixText: '+91 ',
+            prefixStyle:
+                TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primary),
             prefixIcon: Icon(Icons.phone_android),
           ),
         ),
@@ -332,6 +344,10 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
             child: ElevatedButton(
               onPressed: () {
                 final phone = _fpPhoneCtrl.text.trim();
+                if (phone.length != 10) {
+                  _showError('Enter 10-digit mobile number.');
+                  return;
+                }
                 final exists = state.members.any((m) => m.phone == phone);
                 if (!exists) {
                   _showError('Mobile number not registered.');
@@ -409,7 +425,7 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
       return const Padding(
         padding: EdgeInsets.all(16),
         child: Text(
-          'No homestays added yet. Please ask the Owner to add a homestay first.',
+          'No homestays available yet. Owner must create a homestay first.',
           textAlign: TextAlign.center,
         ),
       );
@@ -420,7 +436,7 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
         children: [
           const Icon(Icons.sms_outlined, size: 42, color: AppTheme.accent),
           const SizedBox(height: 10),
-          Text('Verify Mobile: ${_phoneCtrl.text.trim()}',
+          Text('Verify Mobile: +91 ${_phoneCtrl.text.trim()}',
               style: const TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 14),
           TextField(
@@ -469,14 +485,14 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
             width: double.infinity,
             child: ElevatedButton(
               onPressed: _loading ? null : _completeRegistration,
-              child: const Text('Create Account & Submit to Owner'),
+              child: const Text('Create Password & Login'),
             ),
           ),
         ],
       );
     }
 
-    // Step 0: Details + Mandatory KYC Front/Back
+    // Step 0: Details + Mandatory KYC Front/Back with live preview
     return Form(
       key: _regFormKey,
       child: Column(
@@ -523,9 +539,10 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
           DropdownButtonFormField<Hostel>(
             value: _selectedHostel,
             decoration:
-                const InputDecoration(labelText: 'Homestay Location *'),
+                const InputDecoration(labelText: 'Select Homestay *'),
             items: state.hostels
-                .map((h) => DropdownMenuItem(value: h, child: Text(h.name)))
+                .map((h) => DropdownMenuItem(
+                    value: h, child: Text('${h.name} (${h.location})')))
                 .toList(),
             onChanged: (h) => setState(() => _selectedHostel = h),
           ),
@@ -539,43 +556,36 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
           const SizedBox(height: 10),
           TextFormField(
             controller: _phoneCtrl,
-            keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(labelText: 'Mobile Number *'),
-            validator: (v) => (v == null || v.trim().length < 10)
-                ? 'Valid 10-digit mobile number is mandatory'
+            keyboardType: TextInputType.number,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(10),
+            ],
+            decoration: const InputDecoration(
+              labelText: 'Mobile Number *',
+              prefixText: '+91 ',
+              prefixStyle: TextStyle(
+                  fontWeight: FontWeight.bold, color: AppTheme.primary),
+            ),
+            validator: (v) => (v == null || v.trim().length != 10)
+                ? '10-digit Indian mobile number is mandatory'
                 : null,
           ),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: TextFormField(
-                  controller: _roomCtrl,
-                  decoration: const InputDecoration(labelText: 'Room No *'),
-                  validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'Required'
-                      : null,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                flex: 2,
-                child: TextFormField(
-                  controller: _addressCtrl,
-                  decoration: const InputDecoration(labelText: 'Address *'),
-                  validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'Address is mandatory'
-                      : null,
-                ),
-              ),
-            ],
+          TextFormField(
+            controller: _addressCtrl,
+            maxLines: 2,
+            decoration: const InputDecoration(labelText: 'Home Address *'),
+            validator: (v) => (v == null || v.trim().isEmpty)
+                ? 'Home address is mandatory'
+                : null,
           ),
           const SizedBox(height: 10),
           TextFormField(
             controller: _stayReasonCtrl,
             decoration: const InputDecoration(
               labelText: 'Reason for Staying *',
-              hintText: 'e.g. Working Professional, College Student',
+              hintText: 'e.g. Working Professional, Student',
               helperText: 'Example: Working Professional or Studying nearby',
             ),
             validator: (v) => (v == null || v.trim().isEmpty)
@@ -601,20 +611,12 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
             },
           ),
           const SizedBox(height: 10),
-          TextFormField(
-            controller: _idNumberCtrl,
-            decoration: InputDecoration(labelText: '$_idProofType Number *'),
-            validator: (v) => (v == null || v.trim().isEmpty)
-                ? 'ID number is mandatory'
-                : null,
-          ),
-          const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
                 child: _IdUploadBox(
                   label: 'Front Side *',
-                  uploaded: _idFrontDataUrl != null,
+                  imageDataUrl: _idFrontDataUrl,
                   onTap: () async {
                     final url = await _pickImageAsDataUrl();
                     if (url != null) setState(() => _idFrontDataUrl = url);
@@ -625,7 +627,7 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
               Expanded(
                 child: _IdUploadBox(
                   label: 'Back Side *',
-                  uploaded: _idBackDataUrl != null,
+                  imageDataUrl: _idBackDataUrl,
                   onTap: () async {
                     final url = await _pickImageAsDataUrl();
                     if (url != null) setState(() => _idBackDataUrl = url);
@@ -650,25 +652,26 @@ class _MemberLoginPageState extends State<MemberLoginPage> {
 
 class _IdUploadBox extends StatelessWidget {
   final String label;
-  final bool uploaded;
+  final String? imageDataUrl;
   final VoidCallback onTap;
 
   const _IdUploadBox({
     required this.label,
-    required this.uploaded,
+    required this.imageDataUrl,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final uploaded = imageDataUrl != null;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
+        padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: uploaded
-              ? AppTheme.success.withValues(alpha: 0.1)
+              ? AppTheme.success.withValues(alpha: 0.08)
               : const Color(0xFFF1F5F9),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
@@ -677,11 +680,19 @@ class _IdUploadBox extends StatelessWidget {
         ),
         child: Column(
           children: [
-            Icon(
-              uploaded ? Icons.check_circle : Icons.upload_file,
-              color: uploaded ? AppTheme.success : AppTheme.primary,
-            ),
-            const SizedBox(height: 4),
+            if (uploaded && imageDataUrl!.startsWith('data:image'))
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.memory(
+                  base64Decode(imageDataUrl!.split(',').last),
+                  height: 80,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                ),
+              )
+            else
+              const Icon(Icons.upload_file, color: AppTheme.primary),
+            const SizedBox(height: 6),
             Text(
               uploaded ? '$label ✓' : 'Upload $label',
               textAlign: TextAlign.center,

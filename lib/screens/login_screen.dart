@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import '../core/theme/app_theme.dart';
-import '../services/app_state.dart';
 import 'member_login_page.dart';
 import 'owner_login_page.dart';
 
@@ -10,15 +8,13 @@ class LoginScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final state = context.watch<AppState>();
-
     return Scaffold(
       backgroundColor: AppTheme.primary,
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
+            constraints: const BoxConstraints(maxWidth: 420),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -43,21 +39,10 @@ class LoginScreen extends StatelessWidget {
                     color: Colors.white,
                   ),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  state.firebaseReady
-                      ? 'Live Firebase Sync • Choose your portal'
-                      : 'Choose your portal to continue',
-                  style: const TextStyle(fontSize: 14, color: Colors.white70),
-                ),
-                const SizedBox(height: 32),
-
-                // Owner Option Card
+                const SizedBox(height: 36),
                 _RoleCard(
                   icon: Icons.admin_panel_settings_rounded,
-                  title: 'Owner / Admin',
-                  subtitle:
-                      'Manage hostels, track rent & 1-year history, verify KYC & reply to room issues',
+                  title: 'Owner',
                   accentColor: AppTheme.accent,
                   onTap: () => Navigator.push(
                     context,
@@ -65,13 +50,9 @@ class LoginScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 16),
-
-                // Member Option Card
                 _RoleCard(
                   icon: Icons.person_rounded,
                   title: 'Member',
-                  subtitle:
-                      'Check-in with ID proof (Front & Back), pay monthly rent & report room issues',
                   accentColor: const Color(0xFF38BDF8),
                   onTap: () => Navigator.push(
                     context,
@@ -90,14 +71,12 @@ class LoginScreen extends StatelessWidget {
 class _RoleCard extends StatelessWidget {
   final IconData icon;
   final String title;
-  final String subtitle;
   final Color accentColor;
   final VoidCallback onTap;
 
   const _RoleCard({
     required this.icon,
     required this.title,
-    required this.subtitle,
     required this.accentColor,
     required this.onTap,
   });
@@ -106,44 +85,31 @@ class _RoleCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       elevation: 6,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
           child: Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: accentColor.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: Icon(icon, size: 30, color: accentColor),
+                child: Icon(icon, size: 28, color: accentColor),
               ),
               const SizedBox(width: 16),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.primary,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textSecondary,
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: AppTheme.primary,
+                  ),
                 ),
               ),
               const Icon(Icons.arrow_forward_ios,

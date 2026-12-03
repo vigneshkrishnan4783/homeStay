@@ -473,10 +473,20 @@ class _AdminOverviewTab extends StatelessWidget {
           const SizedBox(height: 20),
         ],
 
-        // Hostel-wise Breakdown
-        const Text(
-          'Hostel-wise Rent Status',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        // Hostel-wise Breakdown with direct Add Homestay icon
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'Hostels / Homestays',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            IconButton.filledTonal(
+              tooltip: 'Create New Homestay',
+              onPressed: () => _showQuickAddHostelDialog(context),
+              icon: const Icon(Icons.add_business),
+            ),
+          ],
         ),
         const SizedBox(height: 8),
         if (state.hostels.isEmpty)
@@ -532,6 +542,65 @@ class _AdminOverviewTab extends StatelessWidget {
             }),
           ],
       ],
+    );
+  }
+
+  Future<void> _showQuickAddHostelDialog(BuildContext context) async {
+    final nameCtrl = TextEditingController();
+    final locCtrl = TextEditingController();
+    final rentCtrl = TextEditingController(text: '6000');
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Create New Homestay'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameCtrl,
+              decoration: const InputDecoration(
+                  labelText: 'Homestay Name (e.g. Nakshatra Kowdiar)'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: locCtrl,
+              decoration: const InputDecoration(
+                  labelText: 'Area / Location (e.g. Kowdiar, Vellayambalam)'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: rentCtrl,
+              keyboardType: TextInputType.number,
+              decoration:
+                  const InputDecoration(labelText: 'Default Monthly Rent (₹)'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              if (nameCtrl.text.trim().isEmpty) return;
+              await context.read<AppState>().addHostel(
+                    Hostel(
+                      id: const Uuid().v4(),
+                      name: nameCtrl.text.trim(),
+                      location: locCtrl.text.trim(),
+                      totalRooms: 10,
+                      defaultMonthlyRent: double.tryParse(rentCtrl.text) ?? 6000,
+                      createdAt: DateTime.now(),
+                    ),
+                  );
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+            child: const Text('Create'),
+          ),
+        ],
+      ),
     );
   }
 

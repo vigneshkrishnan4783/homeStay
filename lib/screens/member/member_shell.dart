@@ -737,6 +737,66 @@ class _MemberProfileKycTabState extends State<_MemberProfileKycTab> {
                   style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                 ),
                 const SizedBox(height: 12),
+                if (m.idProofType != null) ...[
+                  Text(
+                    'ID Proof: ${m.idProofType}',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 8),
+                  if (_revealIds)
+                    Row(
+                      children: [
+                        if (m.idProofFrontUrl != null &&
+                            m.idProofFrontUrl!.startsWith('data:image'))
+                          Expanded(
+                            child: Column(
+                              children: [
+                                const Text('Front Side',
+                                    style: TextStyle(fontSize: 11)),
+                                const SizedBox(height: 4),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Image.memory(
+                                    base64Decode(
+                                        m.idProofFrontUrl!.split(',').last),
+                                    height: 100,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        if (m.idProofBackUrl != null &&
+                            m.idProofBackUrl!.startsWith('data:image')) ...[
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              children: [
+                                const Text('Back Side',
+                                    style: TextStyle(fontSize: 11)),
+                                const SizedBox(height: 4),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Image.memory(
+                                    base64Decode(
+                                        m.idProofBackUrl!.split(',').last),
+                                    height: 100,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    )
+                  else
+                    const Text(
+                      'Front & Back ID images are hidden. Tap "View ID" to view.',
+                      style: TextStyle(fontSize: 12, color: Colors.grey),
+                    ),
+                  const Divider(height: 20),
+                ],
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.badge_outlined),

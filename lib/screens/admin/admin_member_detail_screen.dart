@@ -111,7 +111,11 @@ class AdminMemberDetailScreen extends StatelessWidget {
                                 fontSize: 18, fontWeight: FontWeight.bold)),
                         Text('${m.uniqueId} • ${m.hostelName} (Room ${m.roomNumber})',
                             style: const TextStyle(color: AppTheme.accent)),
-                        Text('Phone: ${m.phone}'),
+                        Text('Phone: +91 ${m.phone}'),
+                        if (m.password.isNotEmpty)
+                          Text('Password: ${m.password}',
+                              style: const TextStyle(
+                                  fontSize: 12, color: AppTheme.textSecondary)),
                         if (m.stayReason.isNotEmpty)
                           Text('Stay Reason: ${m.stayReason}',
                               style: const TextStyle(
