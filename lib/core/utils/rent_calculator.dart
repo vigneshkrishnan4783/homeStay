@@ -80,13 +80,11 @@ class RentCalculator {
       );
     }
 
-    // Count how many monthly cycles have started since joinDate up to `now`
+    // Cycle 1 becomes due 1 month (~30 days) AFTER joinDate
+    // (e.g., Dec 3 join -> Jan 3 first rent due date)
     int startedCycles = 0;
-    while (!addMonthsClamped(join, startedCycles).isAfter(now)) {
+    while (!addMonthsClamped(join, startedCycles + 1).isAfter(now)) {
       startedCycles++;
-    }
-    if (startedCycles == 0) {
-      startedCycles = 1; // At least 1st cycle if joinDate is today/future
     }
 
     final paidIndices = memberPayments.map((p) => p.cycleIndex).toSet();
@@ -104,10 +102,10 @@ class RentCalculator {
             : member.manualPendingMonths * member.monthlyRent);
 
     // Next due date:
-    // - If unpaid cycles exist, it's the start date of the earliest unpaid cycle
-    // - If all paid, it's the upcoming cycle start date
+    // - If unpaid cycles exist, it's the due date of the earliest unpaid cycle
+    // - Otherwise, it's the next upcoming cycle (joinDate + (startedCycles + 1) months)
     final nextCycleIndex = unpaid.isNotEmpty ? unpaid.first : startedCycles + 1;
-    final nextDueDate = addMonthsClamped(join, nextCycleIndex - 1);
+    final nextDueDate = addMonthsClamped(join, nextCycleIndex);
     final reminderDate = nextDueDate.subtract(const Duration(days: 1));
 
     final isReminderDay = isSameDay(now, reminderDate);

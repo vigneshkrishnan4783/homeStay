@@ -390,56 +390,76 @@ class AdminMemberDetailScreen extends StatelessWidget {
     final panCtrl = TextEditingController(text: m.panNumber ?? '');
     final roomCtrl = TextEditingController(text: m.roomNumber);
     final rentCtrl = TextEditingController(text: m.monthlyRent.toStringAsFixed(0));
+    DateTime joinDate = m.joinDate;
 
     await showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Edit Member & KYC'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: aadhaarCtrl,
-              decoration: const InputDecoration(labelText: 'Aadhaar Number'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => AlertDialog(
+          title: const Text('Edit Member & Rent Date'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: aadhaarCtrl,
+                decoration: const InputDecoration(labelText: 'Aadhaar Number'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: panCtrl,
+                decoration: const InputDecoration(labelText: 'PAN Number'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: roomCtrl,
+                decoration: const InputDecoration(labelText: 'Room No'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: rentCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Monthly Rent (₹)'),
+              ),
+              const SizedBox(height: 10),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Join / Rent Cycle Date'),
+                subtitle: Text(DateFormat('dd MMM yyyy').format(joinDate)),
+                trailing: const Icon(Icons.calendar_month),
+                onTap: () async {
+                  final picked = await showDatePicker(
+                    context: ctx,
+                    initialDate: joinDate,
+                    firstDate: DateTime(2024),
+                    lastDate: DateTime(2028),
+                  );
+                  if (picked != null) setState(() => joinDate = picked);
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
             ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: panCtrl,
-              decoration: const InputDecoration(labelText: 'PAN Number'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: roomCtrl,
-              decoration: const InputDecoration(labelText: 'Room No'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: rentCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Monthly Rent (₹)'),
+            ElevatedButton(
+              onPressed: () async {
+                await state.adminUpdateMember(
+                  m.copyWith(
+                    aadhaarNumber: aadhaarCtrl.text.trim(),
+                    panNumber: panCtrl.text.trim(),
+                    roomNumber: roomCtrl.text.trim(),
+                    monthlyRent: double.tryParse(rentCtrl.text) ?? m.monthlyRent,
+                    joinDate: joinDate,
+                  ),
+                );
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: const Text('Save'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              await state.adminUpdateMember(
-                m.copyWith(
-                  aadhaarNumber: aadhaarCtrl.text.trim(),
-                  panNumber: panCtrl.text.trim(),
-                  roomNumber: roomCtrl.text.trim(),
-                  monthlyRent: double.tryParse(rentCtrl.text) ?? m.monthlyRent,
-                ),
-              );
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: const Text('Save'),
-          ),
-        ],
       ),
     );
   }

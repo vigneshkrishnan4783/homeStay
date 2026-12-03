@@ -6,6 +6,8 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../core/theme/app_theme.dart';
 import 'app_state.dart';
+import 'pdf_downloader_stub.dart'
+    if (dart.library.js_interop) 'pdf_downloader_web.dart';
 
 class PdfReportService {
   static String _currency(double v) => 'Rs. ${v.toStringAsFixed(0)}';
@@ -186,7 +188,12 @@ class PdfReportService {
                     monthLabel: monthLabel,
                     title: title,
                   );
-                  await Printing.sharePdf(bytes: bytes, filename: filename);
+                  await downloadPdfFile(bytes, filename);
+                  if (ctx.mounted) {
+                    ScaffoldMessenger.of(ctx).showSnackBar(
+                      SnackBar(content: Text('Downloaded $filename')),
+                    );
+                  }
                 },
                 icon: const Icon(Icons.download, size: 18),
                 label: const Text('Download PDF'),
