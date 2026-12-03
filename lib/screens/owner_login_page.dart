@@ -64,7 +64,7 @@ class _OwnerLoginPageState extends State<OwnerLoginPage> {
                     ),
                     const SizedBox(height: 14),
                     const Text(
-                      'Nakshatra PG & Hostel',
+                      'Nakshatra Homestay',
                       style:
                           TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                     ),
