@@ -36,8 +36,8 @@ class DefaultFirebaseOptions {
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'YOUR_ANDROID_API_KEY',
-    appId: 'YOUR_ANDROID_APP_ID',
+    apiKey: 'AIzaSyChELlJTDsyfvwQ9y-ovHfSoEE3thOcKxE',
+    appId: '1:166201673409:android:ab6a3d0a086ca7b3bab640',
     messagingSenderId: '166201673409',
     projectId: 'homestay-713fb',
     storageBucket: 'homestay-713fb.firebasestorage.app',
